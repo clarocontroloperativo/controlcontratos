@@ -1478,7 +1478,7 @@
         const deliveredList = state.contracts.filter((c) => c.status === 'delivered');
         const regCount = state.contracts.filter((c) => c.status === 'not_delivered').length;
         const updateInfo = state.appUpdate.info;
-        const hasApkUpdate = Boolean(updateInfo && updateInfo.hasApkUpdate);
+        const hasAnyUpdate = Boolean(updateInfo && (updateInfo.hasApkUpdate || updateInfo.hasWebUpdate));
 
         const sourceList = state.contractsSubTab === 'delivered' ? deliveredList : pendingList;
         const q = state.search.trim().toLowerCase();
@@ -1523,7 +1523,7 @@
           </header>
 
           <div class="p-3 space-y-2.5 pb-6 screen-enter">
-            ${hasApkUpdate ? `
+            ${hasAnyUpdate ? `
               <button type="button" id="btnUpdateBanner" class="w-full px-3 py-2 rounded-xl t-surface-soft border text-xs flex items-center justify-between gap-2 cursor-pointer transition active:scale-[0.99]" style="border-color: var(--brand);">
                 <span class="font-bold t-brand truncate">Nueva actualización v${escapeHtml(updateInfo.remote.versionName)} disponible</span>
                 <span class="keycap-mini-active px-2.5 py-0.5 rounded-lg text-xs font-bold shrink-0">⬇ Actualizar</span>
@@ -2550,6 +2550,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && state.currentUser && !state.sheet) {
           loadContracts(true, { detectNotifications: true });
+          checkAppUpdate(false);
         }
       });
 

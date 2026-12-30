@@ -578,7 +578,10 @@
           .catch(() => {});
       }
 
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`./version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      });
       if (!res.ok) {
         throw new Error(`No se pudo consultar la versión (${res.status})`);
       }
@@ -586,7 +589,7 @@
       const remoteCode = Number(remote.versionCode) || 0;
       const remoteName = String(remote.versionName || APP_WEB_VERSION);
       const hasApkUpdate = installed.isAndroidApk && remoteCode > installed.versionCode;
-      const hasWebUpdate = !installed.isAndroidApk && remoteName !== APP_WEB_VERSION;
+      const hasWebUpdate = !installed.isAndroidApk && (remoteCode > APP_WEB_VERSION_CODE || remoteName !== APP_WEB_VERSION);
 
       return {
         installed,
