@@ -6,7 +6,8 @@ const { FIRESTORE_DATABASE_ID, GCP_PROJECT_ID, getNowTimeStr } = require('./conf
 
 const db = new Firestore({
   ...(GCP_PROJECT_ID ? { projectId: GCP_PROJECT_ID } : {}),
-  databaseId: FIRESTORE_DATABASE_ID
+  databaseId: FIRESTORE_DATABASE_ID,
+  preferRest: true
 });
 
 const collections = {

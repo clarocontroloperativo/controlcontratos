@@ -40,17 +40,39 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 
-// Asegura inicialización única de clave JWT y datos semilla en la primera solicitud
+// Asegura inicialización única de clave JWT y datos semilla dentro de una petición activa
 let bootstrapPromise = null;
+let bootstrapped = false;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timeout (${ms}ms) en ${label}`)), ms);
+    })
+  ]);
+}
+
 function ensureBootstrapped() {
+  if (bootstrapped) return Promise.resolve();
   if (!bootstrapPromise) {
-    bootstrapPromise = (async () => {
-      await getJwtSecret();
-      const res = await ensureInitialSeed();
-      if (res.seeded) {
-        console.log(`[bootstrap] Base inicializada: ${res.usersCount} usuarios, ${res.contractsCount} contratos.`);
-      }
-    })().catch((err) => {
+    bootstrapPromise = withTimeout(
+      (async () => {
+        console.log('[bootstrap] Obteniendo clave JWT...');
+        await getJwtSecret();
+        console.log('[bootstrap] Verificando datos semilla...');
+        const res = await ensureInitialSeed();
+        if (res.seeded) {
+          console.log(`[bootstrap] Base inicializada: ${res.usersCount} usuarios, ${res.contractsCount} contratos.`);
+        } else {
+          console.log('[bootstrap] Base ya inicializada.');
+        }
+        bootstrapped = true;
+      })(),
+      20_000,
+      'bootstrap Firestore'
+    ).catch((err) => {
       bootstrapPromise = null;
       throw err;
     });
@@ -63,6 +85,7 @@ app.get('/health', (req, res) => {
     ok: true,
     service: 'controlcontratos-api',
     database: FIRESTORE_DATABASE_ID,
+    bootstrapped,
     sse: getClientStats(),
     ts: Date.now()
   });
@@ -73,7 +96,7 @@ app.use(async (req, res, next) => {
     await ensureBootstrapped();
     next();
   } catch (err) {
-    console.error('[bootstrap] error:', err);
+    console.error('[bootstrap] error:', err && err.stack ? err.stack : err);
     res.status(503).json({ error: 'Servicio inicializando conexión con Firestore. Intenta nuevamente.' });
   }
 });
@@ -99,7 +122,4 @@ app.use((err, req, res, _next) => {
 const PORT = Number(process.env.PORT) || 8080;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[controlcontratos-api] Escuchando en puerto ${PORT} (DB: ${FIRESTORE_DATABASE_ID})`);
-  ensureBootstrapped().catch((err) => {
-    console.error('[startup bootstrap warning]:', err.message || err);
-  });
 });
