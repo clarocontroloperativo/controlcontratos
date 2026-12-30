@@ -742,13 +742,16 @@
             errEl.classList.add('hidden');
             btn.disabled = true;
             try {
-              await api.request('/auth/change-password', {
+              const res = await api.request('/auth/change-password', {
                 method: 'POST',
                 body: {
                   currentPassword: body.querySelector('#curPass').value,
                   newPassword: body.querySelector('#newPass').value
                 }
               });
+              if (res?.token) {
+                api.setSession(res.token, state.adminUser);
+              }
               SoundFX.accept();
               closeDialog();
               showSnackbar('Tu contraseña de Super Usuario fue actualizada', 'primary');
@@ -2670,9 +2673,9 @@
       async function boot() {
         if (api.getToken()) {
           try {
-            const { user } = await api.request('/auth/me');
+            const { user, token: refreshedToken } = await api.request('/auth/me');
             if (user && user.role === 'super') {
-              api.setSession(api.getToken(), user);
+              api.setSession(refreshedToken || api.getToken(), user);
               state.adminUser = user;
               state.loggedIn = true;
               liveSync.start();

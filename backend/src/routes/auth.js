@@ -8,6 +8,7 @@ const {
   signAccessToken,
   signSseTicket,
   requireAuth,
+  shouldRefreshToken,
   loginRateLimit
 } = require('../auth');
 const { sanitizeUser } = require('../config');
@@ -44,7 +45,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
     }
 
     if (userDoc.active === false) {
-      return res.status(403).json({ error: 'Tu usuario está suspendido. Coordina con tu supervisor.' });
+      return res.status(403).json({ error: 'Tu usuario está suspendido. Coordina con el administrador.' });
     }
 
     if (expectedRole === 'super' && userDoc.role !== 'super') {
@@ -55,7 +56,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
     }
 
     const safeUser = sanitizeUser(userDoc);
-    const token = await signAccessToken(safeUser);
+    const token = await signAccessToken(userDoc);
     const push = safeUser.role === 'advisor' ? await getPushConfigForUser(safeUser) : null;
     return res.json({ token, user: safeUser, ...(push ? { push } : {}) });
   } catch (err) {
@@ -64,11 +65,16 @@ router.post('/login', loginRateLimit, async (req, res) => {
   }
 });
 
-// GET /auth/me
+// GET /auth/me (incluye renovación silenciosa de token para mantener alertas 2º plano activas)
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const push = req.user.role === 'advisor' ? await getPushConfigForUser(req.user) : null;
-    return res.json({ user: req.user, ...(push ? { push } : {}) });
+    const token = shouldRefreshToken(req.tokenPayload) ? await signAccessToken(req.user) : null;
+    return res.json({
+      user: req.user,
+      ...(token ? { token } : {}),
+      ...(push ? { push } : {})
+    });
   } catch (err) {
     console.error('[auth/me] error:', err);
     return res.json({ user: req.user });
@@ -129,7 +135,9 @@ router.post('/change-password', requireAuth, async (req, res) => {
       });
     });
 
-    return res.json({ ok: true, message: 'Contraseña actualizada correctamente.' });
+    // Emitimos nuevo token con la nueva versión de contraseña para que esta sesión siga válida
+    const token = await signAccessToken(db.getUserById(req.user.id) || req.user);
+    return res.json({ ok: true, token, message: 'Contraseña actualizada correctamente.' });
   } catch (err) {
     console.error('[auth/change-password] error:', err);
     return res.status(500).json({ error: 'No se pudo cambiar la contraseña.' });

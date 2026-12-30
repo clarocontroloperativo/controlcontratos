@@ -1,4 +1,4 @@
-const CACHE_NAME = 'contratos-claro-shell-v5';
+const CACHE_NAME = 'contratos-claro-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',

@@ -105,6 +105,7 @@ router.put('/:id', async (req, res) => {
 
     const { advisor, previous, audit } = await db.mutate(['users', 'audit'], ({ store, pushAudit }) => {
       const idx = store.users.findIndex((u) => u.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = { ...store.users[idx] };
       const next = {
         ...prev,
@@ -131,6 +132,7 @@ router.put('/:id', async (req, res) => {
     broadcast('advisor_updated', { advisor, audit }, [advisor.id]);
     return res.json({ advisor, previous });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Asesor no encontrado.' });
     console.error('[PUT /advisors/:id] error:', err);
     return res.status(500).json({ error: 'No se pudo actualizar el asesor.' });
   }
@@ -153,7 +155,8 @@ router.post('/:id/reset-password', async (req, res) => {
 
     const { audit } = await db.mutate(['users', 'audit'], ({ store, pushAudit }) => {
       const target = store.users.find((u) => u.id === req.params.id);
-      if (target) target.passwordHash = passwordHash;
+      if (!target) throw new Error('NOT_FOUND');
+      target.passwordHash = passwordHash;
       const aud = pushAudit({
         contractId: `@${current.username}`,
         actor: 'SUPER ADMIN',
@@ -176,6 +179,7 @@ router.post('/:id/reset-password', async (req, res) => {
       ...(provided ? {} : { tempPassword: DEFAULT_TEMP_PASSWORD })
     });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Asesor no encontrado.' });
     console.error('[POST /advisors/:id/reset-password] error:', err);
     return res.status(500).json({ error: 'No se pudo actualizar la contraseña.' });
   }
@@ -190,6 +194,7 @@ router.post('/:id/toggle-active', async (req, res) => {
 
     const { advisor, previousActive, audit } = await db.mutate(['users', 'audit'], ({ store, pushAudit }) => {
       const idx = store.users.findIndex((u) => u.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = store.users[idx].active;
       store.users[idx].active = !prev;
       const next = store.users[idx];
@@ -206,6 +211,7 @@ router.post('/:id/toggle-active', async (req, res) => {
     broadcast('advisor_updated', { advisor, audit }, [advisor.id]);
     return res.json({ advisor, previousActive });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Asesor no encontrado.' });
     console.error('[POST /advisors/:id/toggle-active] error:', err);
     return res.status(500).json({ error: 'No se pudo cambiar el estado del asesor.' });
   }

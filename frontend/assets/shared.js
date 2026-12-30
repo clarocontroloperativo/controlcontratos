@@ -296,6 +296,18 @@
           if (onSync) onSync(payload);
         });
 
+        es.addEventListener('reconnect', () => {
+          if (es) {
+            es.close();
+            es = null;
+          }
+          if (stopped) return;
+          backoffMs = 1500;
+          retryTimer = setTimeout(() => {
+            connect();
+          }, 300);
+        });
+
         es.addEventListener('force_logout', (ev) => {
           let payload = {};
           try { payload = JSON.parse(ev.data || '{}'); } catch (_) {}
@@ -546,8 +558,8 @@
   // =========================================================
   // 6. ACTUALIZADOR INTEGRADO DEL APLICATIVO (APK + WEB/PWA)
   // =========================================================
-  const APP_WEB_VERSION = '1.4.0';
-  const APP_WEB_VERSION_CODE = 5;
+  const APP_WEB_VERSION = '1.4.1';
+  const APP_WEB_VERSION_CODE = 6;
 
   const AppUpdater = (() => {
     function getInstalledInfo() {
@@ -609,7 +621,7 @@
     }
 
     function downloadApkUpdate(remote) {
-      const apkUrl = remote?.apkUrl || 'https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.0.apk';
+      const apkUrl = remote?.apkUrl || 'https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.1.apk';
       const externalUrl = remote?.externalApkUrl || apkUrl;
       const bridge = global.AndroidApp;
 

@@ -50,7 +50,7 @@ async function getAccessToken() {
   return cachedToken;
 }
 
-async function sheetsFetch(path, options = {}) {
+async function sheetsFetch(path, options = {}, attempt = 0) {
   if (!SPREADSHEET_ID) {
     throw new Error('SPREADSHEET_ID no configurado en el servidor.');
   }
@@ -67,11 +67,46 @@ async function sheetsFetch(path, options = {}) {
   const text = await res.text();
   let json = {};
   try { json = text ? JSON.parse(text) : {}; } catch (_) {}
+
+  if (res.status === 401 && attempt === 0 && !process.env.GOOGLE_SHEETS_ACCESS_TOKEN) {
+    cachedToken = null;
+    cachedTokenExpMs = 0;
+    return sheetsFetch(path, options, 1);
+  }
+
+  if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+    await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    return sheetsFetch(path, options, attempt + 1);
+  }
+
   if (!res.ok) {
     const msg = json?.error?.message || text || `HTTP ${res.status}`;
     throw new Error(`Google Sheets API error (${res.status}): ${msg}`);
   }
   return json;
+}
+
+async function expandSheetsGrid(sheetNames, extraRows = 500) {
+  const meta = await sheetsFetch('?fields=sheets.properties(sheetId,title)');
+  const byTitle = new Map(
+    (meta.sheets || []).map((s) => [s?.properties?.title, s?.properties?.sheetId])
+  );
+  const requests = [];
+  for (const name of sheetNames) {
+    const sheetId = byTitle.get(name);
+    if (sheetId !== undefined) {
+      requests.push({
+        appendDimension: {
+          sheetId,
+          dimension: 'ROWS',
+          length: extraRows
+        }
+      });
+    }
+  }
+  if (requests.length) {
+    await sheetsFetch(':batchUpdate', { method: 'POST', body: { requests } });
+  }
 }
 
 // =========================================================================
@@ -252,13 +287,28 @@ async function persistSheets(sheetNames) {
     nextCounts[name] = effectiveRows;
   }
 
-  await sheetsFetch('/values:batchUpdate', {
-    method: 'POST',
-    body: {
-      valueInputOption: 'RAW',
-      data
+  try {
+    await sheetsFetch('/values:batchUpdate', {
+      method: 'POST',
+      body: {
+        valueInputOption: 'RAW',
+        data
+      }
+    });
+  } catch (err) {
+    if (/exceeds grid limits/i.test(err?.message || '')) {
+      await expandSheetsGrid(unique, 500);
+      await sheetsFetch('/values:batchUpdate', {
+        method: 'POST',
+        body: {
+          valueInputOption: 'RAW',
+          data
+        }
+      });
+    } else {
+      throw err;
     }
-  });
+  }
 
   for (const [name, cnt] of Object.entries(nextCounts)) {
     store.lastRowCount[name] = cnt;
@@ -398,7 +448,12 @@ async function mutate(sheetNames, mutatorFn) {
       nextId: nextIdInMemory,
       pushAudit: pushAuditInMemory
     });
-    await persistSheets(sheetNames);
+    try {
+      await persistSheets(sheetNames);
+    } catch (err) {
+      store.loaded = false;
+      throw err;
+    }
     return result;
   });
 }

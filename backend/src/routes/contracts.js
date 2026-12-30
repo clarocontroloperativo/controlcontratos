@@ -73,6 +73,7 @@ router.post('/:id/deliver', requireAuth, requireRole('advisor'), async (req, res
 
     const { updated, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const c = store.contracts[idx];
       const wasReg = c.status === 'not_delivered';
       const next = {
@@ -99,6 +100,7 @@ router.post('/:id/deliver', requireAuth, requireRole('advisor'), async (req, res
     broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_delivered' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/deliver] error:', err);
     return res.status(500).json({ error: 'No se pudo registrar la entrega.' });
   }
@@ -122,6 +124,7 @@ router.post('/:id/not-delivered', requireAuth, requireRole('advisor'), async (re
 
     const { updated, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const c = store.contracts[idx];
       const nextDate = addDaysIso(getTodayIso(), 1);
       const next = {
@@ -148,6 +151,7 @@ router.post('/:id/not-delivered', requireAuth, requireRole('advisor'), async (re
     broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_not_delivered' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/not-delivered] error:', err);
     return res.status(500).json({ error: 'No se pudo enviar a Regularización.' });
   }
@@ -170,11 +174,12 @@ router.post('/:id/extend', requireAuth, requireRole('advisor'), async (req, res)
     }
     const used = Number(current.extensions) || 0;
     if (used >= MAX_EXTENSIONS) {
-      return res.status(409).json({ error: 'Límite de ampliaciones alcanzado (2/2). Coordina con tu supervisor.' });
+      return res.status(409).json({ error: 'Límite de ampliaciones alcanzado (2/2). Coordina con el administrador.' });
     }
 
     const { updated, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const c = store.contracts[idx];
       const baseIso = isValidIsoDate(c.nextDate) ? c.nextDate : getTodayIso();
       const nextDate = addDaysIso(baseIso, days);
@@ -200,6 +205,7 @@ router.post('/:id/extend', requireAuth, requireRole('advisor'), async (req, res)
     broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_extended' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/extend] error:', err);
     return res.status(500).json({ error: 'No se pudo ampliar la fecha.' });
   }
@@ -216,6 +222,7 @@ router.post('/:id/undo', requireAuth, requireRole('advisor'), async (req, res) =
 
     const { updated, audit, label } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const c = store.contracts[idx];
       const prev = c.prevSnapshot;
       const hasDateUndo = c.status === 'not_delivered' && prev && prev.status === 'not_delivered';
@@ -264,6 +271,7 @@ router.post('/:id/undo', requireAuth, requireRole('advisor'), async (req, res) =
     broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_undo' }, [req.user.id]);
     return res.json({ contract: updated, label });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/undo] error:', err);
     return res.status(500).json({ error: 'No se pudo deshacer la acción.' });
   }
@@ -597,6 +605,7 @@ router.put('/:id', requireAuth, requireRole('super'), async (req, res) => {
 
     const { updated, previous, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = { ...store.contracts[idx] };
       const next = {
         ...prev,
@@ -636,6 +645,7 @@ router.put('/:id', requireAuth, requireRole('super'), async (req, res) => {
     }
     return res.json({ contract: updated, previous });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[PUT /contracts/:id] error:', err);
     return res.status(500).json({ error: 'No se pudo actualizar el contrato.' });
   }
@@ -648,6 +658,7 @@ router.delete('/:id', requireAuth, requireRole('super'), async (req, res) => {
 
     const { deleted, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const del = store.contracts[idx];
       store.contracts.splice(idx, 1);
       const aud = pushAudit({
@@ -662,6 +673,7 @@ router.delete('/:id', requireAuth, requireRole('super'), async (req, res) => {
     broadcast('contract_deleted', { contractId: deleted.id, audit, actorRole: 'super', action: 'super_deleted' }, [deleted.advisorId]);
     return res.json({ deleted });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[DELETE /contracts/:id] error:', err);
     return res.status(500).json({ error: 'No se pudo eliminar el contrato.' });
   }
@@ -680,6 +692,7 @@ router.post('/:id/authorize-date', requireAuth, requireRole('super'), async (req
 
     const { updated, previous, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = { ...store.contracts[idx] };
       const next = {
         ...prev,
@@ -709,6 +722,7 @@ router.post('/:id/authorize-date', requireAuth, requireRole('super'), async (req
     await sendPushWakeup(previous.advisorId, 'regularization').catch(() => {});
     return res.json({ contract: updated, previous });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/authorize-date] error:', err);
     return res.status(500).json({ error: 'No se pudo autorizar la nueva fecha.' });
   }
@@ -726,6 +740,7 @@ router.post('/:id/force-deliver', requireAuth, requireRole('super'), async (req,
 
     const { updated, previous, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = { ...store.contracts[idx] };
       const next = {
         ...prev,
@@ -757,6 +772,7 @@ router.post('/:id/force-deliver', requireAuth, requireRole('super'), async (req,
     }, [previous.advisorId]);
     return res.json({ contract: updated, previous });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/force-deliver] error:', err);
     return res.status(500).json({ error: 'No se pudo cerrar el contrato.' });
   }
@@ -769,6 +785,7 @@ router.post('/:id/return-pending', requireAuth, requireRole('super'), async (req
 
     const { updated, previous, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const idx = store.contracts.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) throw new Error('NOT_FOUND');
       const prev = { ...store.contracts[idx] };
       const next = {
         ...prev,
@@ -801,6 +818,7 @@ router.post('/:id/return-pending', requireAuth, requireRole('super'), async (req
     await sendPushWakeup(previous.advisorId, 'pending').catch(() => {});
     return res.json({ contract: updated, previous });
   } catch (err) {
+    if (err.message === 'NOT_FOUND') return res.status(404).json({ error: 'Contrato no encontrado.' });
     console.error('[POST /contracts/:id/return-pending] error:', err);
     return res.status(500).json({ error: 'No se pudo devolver a Pendientes.' });
   }

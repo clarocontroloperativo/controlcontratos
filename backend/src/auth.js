@@ -1,17 +1,28 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { sanitizeUser } = require('./config');
 
 const BCRYPT_ROUNDS = 10;
-const ACCESS_TOKEN_TTL = '12h';
+const ACCESS_TOKEN_TTL = '30d';
 const SSE_TICKET_TTL = '60s';
+const REFRESH_THRESHOLD_SEC = 15 * 24 * 60 * 60;
+
+function computePasswordVersion(passwordHash) {
+  if (!passwordHash) return '';
+  return crypto.createHash('sha256').update(String(passwordHash)).digest('hex').slice(0, 12);
+}
+
+async function getRawUserById(userId) {
+  await db.ensureLoaded();
+  return db.getUserById(userId);
+}
 
 async function getActiveUserById(userId) {
-  await db.ensureLoaded();
-  const user = db.getUserById(userId);
+  const user = await getRawUserById(userId);
   return user ? sanitizeUser(user) : null;
 }
 
@@ -26,12 +37,15 @@ async function verifyPassword(plain, hash) {
 
 async function signAccessToken(user) {
   const secret = await db.getJwtSecret();
+  const raw = user?.passwordHash ? user : db.getUserById(user?.id);
+  const pv = computePasswordVersion(raw?.passwordHash || '');
   return jwt.sign(
     {
       sub: user.id,
       username: user.username,
       role: user.role,
-      purpose: 'access'
+      purpose: 'access',
+      ...(pv ? { pv } : {})
     },
     secret,
     { expiresIn: ACCESS_TOKEN_TTL }
@@ -69,18 +83,32 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Sesión requerida. Inicia sesión para continuar.' });
     }
     const payload = await verifyToken(token, 'access');
-    const user = await getActiveUserById(payload.sub);
-    if (!user) {
+    const rawUser = await getRawUserById(payload.sub);
+    if (!rawUser) {
       return res.status(401).json({ error: 'Usuario no encontrado.' });
     }
-    if (user.active === false) {
-      return res.status(403).json({ error: 'Tu acceso se encuentra suspendido. Contacta al supervisor.' });
+    if (rawUser.active === false) {
+      return res.status(403).json({ error: 'Tu acceso se encuentra suspendido. Contacta al administrador.' });
     }
-    req.user = user;
+    if (payload.pv) {
+      const currentPv = computePasswordVersion(rawUser.passwordHash);
+      if (currentPv && payload.pv !== currentPv) {
+        return res.status(401).json({ error: 'Tu contraseña cambió. Vuelve a iniciar sesión.' });
+      }
+    }
+    req.user = sanitizeUser(rawUser);
+    req.tokenPayload = payload;
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Sesión expirada o inválida. Vuelve a iniciar sesión.' });
   }
+}
+
+function shouldRefreshToken(payload) {
+  if (!payload) return false;
+  if (!payload.pv) return true;
+  const nowSec = Math.floor(Date.now() / 1000);
+  return typeof payload.exp === 'number' && payload.exp - nowSec < REFRESH_THRESHOLD_SEC;
 }
 
 function requireRole(role) {
@@ -128,6 +156,7 @@ module.exports = {
   verifyToken,
   getActiveUserById,
   requireAuth,
+  shouldRefreshToken,
   requireRole,
   loginRateLimit
 };

@@ -121,6 +121,9 @@ public final class NotificationHelper {
         int notifId = (tag != null && !tag.isEmpty())
                 ? (tag.hashCode() & 0x7fffffff)
                 : (int) (System.currentTimeMillis() & 0x7fffffff);
+        if (notifId == 7001) {
+            notifId = 7003;
+        }
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);

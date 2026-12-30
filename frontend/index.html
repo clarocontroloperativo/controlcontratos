@@ -2015,7 +2015,7 @@
             if (!c) return;
             if ((c.extensions || 0) >= MAX_EXTENSIONS) {
               SoundFX.error();
-              showSnackbar('Límite de ampliaciones alcanzado (2/2). Coordina con tu supervisor.', 'dark');
+              showSnackbar('Límite de ampliaciones alcanzado (2/2). Coordina con el administrador.', 'dark');
               return;
             }
             SoundFX.tap();
@@ -2561,13 +2561,14 @@
         const urlTab = new URLSearchParams(window.location.search).get('tab');
         if (api.getToken()) {
           try {
-            const { user, push } = await api.request('/auth/me');
+            const { user, push, token: refreshedToken } = await api.request('/auth/me');
             if (user && user.role === 'advisor') {
-              api.setSession(api.getToken(), user);
+              const activeToken = refreshedToken || api.getToken();
+              api.setSession(activeToken, user);
               state.currentUser = user;
               state.notifications = loadNotifHistory(user.id);
               state.screen = urlTab === 'regularization' ? 'regularization' : 'contracts';
-              AppNotify.syncNativeSession(api.getApiBase(), api.getToken(), user.id);
+              AppNotify.syncNativeSession(api.getApiBase(), activeToken, user.id);
               if (push) AppNotify.syncNativePushConfig(push);
               if (AppNotify.isNativeAndroid() && AppNotify.getPermission() === 'prompt') {
                 AppNotify.requestPermission();

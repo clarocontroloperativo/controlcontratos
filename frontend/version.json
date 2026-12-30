@@ -1,10 +1,10 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4.0",
-  "apkUrl": "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.0.apk",
-  "externalApkUrl": "https://github.com/clarocontroloperativo/controlcontratos/raw/main/frontend/downloads/ContratosClaro-v1.4.0.apk",
-  "releaseNotes": "Notificaciones instantáneas incluso con la app cerrada (servicio gratuito en segundo plano) y eliminación de los números de contrato (CTR) visibles en toda la app.",
-  "sha256": "d5ab0283dacd2eb281f1c8e1cd268375d953e68e5b32ffd896a00fa1f3490a63",
-  "sizeBytes": 267968,
+  "versionCode": 6,
+  "versionName": "1.4.1",
+  "apkUrl": "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.1.apk",
+  "externalApkUrl": "https://github.com/clarocontroloperativo/controlcontratos/raw/main/frontend/downloads/ContratosClaro-v1.4.1.apk",
+  "releaseNotes": "Sesión continua de 30 días para no perder notificaciones en segundo plano, reconexión instantánea entre Wi-Fi y datos móviles, estabilidad al reiniciar Android y limpieza automática de caché al actualizar.",
+  "sha256": "952cb39d65ed51aa8680fb7a01ed1ee0e026ed9138c033e3daa4315f3aff83bd",
+  "sizeBytes": 268468,
   "updatedAt": "2026-12-30"
 }

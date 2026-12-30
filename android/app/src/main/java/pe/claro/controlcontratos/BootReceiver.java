@@ -17,12 +17,15 @@ public class BootReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
-                || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || ACTION_RESTART_PUSH.equals(action)) {
-            if (ContractSyncClient.isSessionActiveForAlerts(context)) {
-                ContractSyncJobService.schedule(context);
-                BackgroundPushService.startIfEligible(context);
+            try {
+                if (ContractSyncClient.isSessionActiveForAlerts(context)) {
+                    ContractSyncJobService.schedule(context);
+                    BackgroundPushService.startIfEligible(context);
+                }
+            } catch (Throwable ignored) {
+                // Evitar crash si el almacenamiento cifrado o el servicio no están listos aún
             }
         }
     }

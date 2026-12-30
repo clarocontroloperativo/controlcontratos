@@ -39,6 +39,8 @@ public class BackgroundPushService extends Service {
 
     private volatile boolean stopRequested = false;
     private volatile HttpURLConnection activeConn = null;
+    private volatile Network lastNetwork = null;
+    private volatile long lastOpenSyncAt = 0L;
     private Thread listenerThread = null;
     private ConnectivityManager.NetworkCallback networkCallback = null;
 
@@ -79,13 +81,19 @@ public class BackgroundPushService extends Service {
     public void onCreate() {
         super.onCreate();
         running = true;
-        startForegroundSafe();
+        if (!startForegroundSafe()) {
+            stopSelf();
+            return;
+        }
         registerNetworkCallback();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForegroundSafe();
+        if (!startForegroundSafe()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (!ContractSyncClient.isSessionActiveForAlerts(this)) {
             stopSelf();
             return START_NOT_STICKY;
@@ -121,7 +129,7 @@ public class BackgroundPushService extends Service {
         return null;
     }
 
-    private void startForegroundSafe() {
+    private boolean startForegroundSafe() {
         try {
             Notification notif = NotificationHelper.buildForegroundServiceNotification(this);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -133,8 +141,10 @@ public class BackgroundPushService extends Service {
             } else {
                 startForeground(FOREGROUND_NOTIF_ID, notif);
             }
+            return true;
         } catch (Exception ignored) {
-            // Evitar crash si el sistema revocó temporalmente el permiso de foreground
+            // Si el sistema bloqueó startForeground (Android 12–15), detenemos limpiamente y JobScheduler cubre el respaldo
+            return false;
         }
     }
 
@@ -228,6 +238,20 @@ public class BackgroundPushService extends Service {
         try {
             JSONObject msg = new JSONObject(jsonLine);
             String event = msg.optString("event", "");
+            if ("open".equals(event)) {
+                // Al abrir o reconectar el canal en 2º plano, verificamos si hubo cambios durante cortes de señal
+                long now = SystemClock.elapsedRealtime();
+                if (!MainActivity.isAppInForeground() && (now - lastOpenSyncAt > 10_000L)) {
+                    lastOpenSyncAt = now;
+                    PowerManager.WakeLock wl = acquireShortWakeLock();
+                    try {
+                        ContractSyncClient.syncAndNotify(this);
+                    } finally {
+                        releaseWakeLockQuietly(wl);
+                    }
+                }
+                return;
+            }
             if (!"message".equals(event)) {
                 return;
             }
@@ -288,7 +312,12 @@ public class BackgroundPushService extends Service {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    // Al recuperar internet, re-chequeamos contratos y forzamos reconexión limpia si es necesario
+                    Network prev = lastNetwork;
+                    lastNetwork = network;
+                    // Al cambiar entre Wi-Fi y datos móviles, cerramos el socket viejo para reconectar al instante
+                    if (prev != null && !prev.equals(network)) {
+                        disconnectActiveStream();
+                    }
                     if (!stopRequested && !MainActivity.isAppInForeground()) {
                         new Thread(() -> {
                             PowerManager.WakeLock wl = acquireShortWakeLock();

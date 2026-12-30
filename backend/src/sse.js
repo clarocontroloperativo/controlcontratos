@@ -35,15 +35,27 @@ function addClient(res, user) {
     try {
       res.write(`: heartbeat ${Date.now()}\n\n`);
     } catch (_) {
-      clearInterval(heartbeat);
-      clients.delete(id);
+      cleanup();
     }
   }, 25_000);
 
-  return () => {
+  // Reciclamos antes del timeout de 300s de Cloud Run para evitar "Truncated response body" y 401 por ticket vencido
+  const recycleTimer = setTimeout(() => {
+    writeSse(res, 'reconnect', { ts: Date.now() });
+    cleanup();
+    try { res.end(); } catch (_) {}
+  }, 240_000);
+
+  let cleaned = false;
+  function cleanup() {
+    if (cleaned) return;
+    cleaned = true;
     clearInterval(heartbeat);
+    clearTimeout(recycleTimer);
     clients.delete(id);
-  };
+  }
+
+  return cleanup;
 }
 
 /**

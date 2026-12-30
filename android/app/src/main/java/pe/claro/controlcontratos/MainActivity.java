@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private static final int COLOR_LIGHT_NAV = Color.parseColor("#FFFFFF");
     private static final int REQ_NOTIF_PERMISSION = 9101;
     private static final String KEY_NOTIF_ASKED = "notif_permission_asked";
+    private static final String KEY_LAST_VERSION_CODE = "last_seen_version_code";
 
     private static volatile MainActivity foregroundInstance = null;
 
@@ -71,6 +72,19 @@ public class MainActivity extends Activity {
     private long lastBackPressAt = 0L;
     private String pendingTargetTab = null;
 
+    @SuppressWarnings("deprecation")
+    private long getCurrentVersionCode() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return info.getLongVersionCode();
+            }
+            return info.versionCode;
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -91,6 +105,14 @@ public class MainActivity extends Activity {
         applySystemBarsTheme(false);
         setupWindowInsets();
         setupWebView();
+
+        // Al actualizar el APK a una nueva versión, limpiamos caché del WebView una vez para cargar la UI nueva al instante
+        long currentCode = getCurrentVersionCode();
+        long prevCode = syncPrefs().getLong(KEY_LAST_VERSION_CODE, -1L);
+        if (currentCode > 0L && prevCode != currentCode) {
+            webView.clearCache(true);
+            syncPrefs().edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+        }
 
         btnRetry.setOnClickListener(v -> loadAppUrl());
 
@@ -491,11 +513,19 @@ public class MainActivity extends Activity {
             if (token == null || token.trim().isEmpty() || !UrlPolicy.isAllowedApiUrl(apiBase)) {
                 return;
             }
-            syncPrefs().edit()
+            String cleanUser = userId == null ? "" : userId.trim();
+            SharedPreferences prefs = syncPrefs();
+            String prevUser = prefs.getString(ContractSyncClient.KEY_USER_ID, "");
+            SharedPreferences.Editor ed = prefs.edit()
                     .putString(ContractSyncClient.KEY_API_BASE, apiBase.trim())
                     .putString(ContractSyncClient.KEY_TOKEN, token.trim())
-                    .putString(ContractSyncClient.KEY_USER_ID, userId == null ? "" : userId.trim())
-                    .apply();
+                    .putString(ContractSyncClient.KEY_USER_ID, cleanUser);
+            if (!prevUser.isEmpty() && !prevUser.equals(cleanUser)) {
+                ed.remove(ContractSyncClient.KEY_KNOWN_JSON)
+                        .remove(ContractSyncClient.KEY_PUSH_TOPIC)
+                        .remove(ContractSyncClient.KEY_LAST_PUSH_ID);
+            }
+            ed.apply();
             ContractSyncJobService.schedule(MainActivity.this);
             BackgroundPushService.startIfEligible(MainActivity.this);
         }
