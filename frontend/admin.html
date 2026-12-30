@@ -344,15 +344,18 @@
         EXTEND_OPTIONS,
         renderAppLogo,
         SoundFX,
+        AppUpdater,
         getTodayIso,
         addDaysIso,
         formatShortDate,
         isOverdueOrToday,
         escapeHtml,
         createApiClient,
-        createLiveSync
+        createLiveSync,
+        registerServiceWorker
       } = window.CCShared;
 
+      registerServiceWorker();
       const api = createApiClient('cc_admin');
 
       const state = {
@@ -687,7 +690,7 @@
         openDialog(`
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
-              <span class="text-xs font-bold t-brand">Seguridad de la cuenta</span>
+              <span class="text-xs font-bold t-brand">Seguridad del Super Usuario</span>
               <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">Cambiar mi contraseña</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
@@ -695,21 +698,42 @@
           <form id="passForm" class="space-y-3 mt-4 text-xs">
             <div>
               <label for="curPass" class="block font-bold t-ink mb-1">Contraseña actual *</label>
-              <input id="curPass" type="password" required autofocus class="t-input w-full px-3 py-2 rounded-xl" />
+              <div class="relative">
+                <input id="curPass" name="current-password" type="password" autocomplete="current-password" required autofocus placeholder="Ingresa tu contraseña actual" class="t-input w-full pl-3 pr-16 py-2 rounded-xl" />
+                <button type="button" id="btnToggleCurPass" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold t-brand cursor-pointer px-1.5 py-0.5">Ver</button>
+              </div>
             </div>
             <div>
               <label for="newPass" class="block font-bold t-ink mb-1">Nueva contraseña (mín. 6 caracteres) *</label>
-              <input id="newPass" type="password" minlength="6" required class="t-input w-full px-3 py-2 rounded-xl" />
+              <div class="relative">
+                <input id="newPass" name="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Ingresa la nueva contraseña" class="t-input w-full pl-3 pr-16 py-2 rounded-xl" />
+                <button type="button" id="btnToggleNewPass" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold t-brand cursor-pointer px-1.5 py-0.5">Ver</button>
+              </div>
             </div>
             <p id="passErr" class="hidden text-xs font-bold t-brand"></p>
             <div class="flex justify-end gap-2 pt-2 border-t" style="border-color: var(--line);">
               <button type="button" id="btnCancelPass" class="btn-red-ghost px-4 py-2 rounded-xl font-bold cursor-pointer">Cancelar</button>
-              <button type="submit" id="btnSavePass" class="btn-red-solid px-5 py-2 rounded-xl font-bold cursor-pointer">Actualizar clave</button>
+              <button type="submit" id="btnSavePass" class="btn-red-solid px-5 py-2 rounded-xl font-bold cursor-pointer">Actualizar mi contraseña</button>
             </div>
           </form>
         `, (body) => {
           body.querySelector('#btnCloseDlg').onclick = () => { SoundFX.tap(); closeDialog(); };
           body.querySelector('#btnCancelPass').onclick = () => { SoundFX.tap(); closeDialog(); };
+
+          const bindToggle = (btnSel, inputSel) => {
+            const btn = body.querySelector(btnSel);
+            const inp = body.querySelector(inputSel);
+            if (!btn || !inp) return;
+            btn.onclick = () => {
+              SoundFX.tap();
+              const show = inp.type === 'password';
+              inp.type = show ? 'text' : 'password';
+              btn.textContent = show ? 'Ocultar' : 'Ver';
+            };
+          };
+          bindToggle('#btnToggleCurPass', '#curPass');
+          bindToggle('#btnToggleNewPass', '#newPass');
+
           body.querySelector('#passForm').onsubmit = async (e) => {
             e.preventDefault();
             const errEl = body.querySelector('#passErr');
@@ -726,7 +750,7 @@
               });
               SoundFX.accept();
               closeDialog();
-              showSnackbar('Contraseña actualizada correctamente', 'primary');
+              showSnackbar('Tu contraseña de Super Usuario fue actualizada', 'primary');
             } catch (err) {
               SoundFX.error();
               errEl.textContent = err.message || 'No se pudo cambiar la contraseña.';
@@ -737,6 +761,219 @@
         });
       }
 
+      function openAdvisorPasswordModal(advisorId) {
+        const a = state.advisors.find((x) => x.id === advisorId);
+        if (!a) return;
+
+        openDialog(`
+          <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
+            <div>
+              <span class="text-xs font-bold t-brand">Cambiar contraseña de usuario</span>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(a.name)}</h1>
+              <div class="text-xs font-mono t-muted">@${escapeHtml(a.username)} · DNI ${escapeHtml(a.dni)}</div>
+            </div>
+            <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
+          </div>
+          <form id="advPassForm" class="space-y-3 mt-4 text-xs">
+            <div>
+              <label for="advNewPass" class="block font-bold t-ink mb-1">Nueva contraseña (mín. 6 caracteres) *</label>
+              <div class="relative">
+                <input id="advNewPass" name="new-password" type="password" autocomplete="new-password" minlength="6" required autofocus placeholder="Escribe la nueva contraseña" class="t-input w-full pl-3 pr-16 py-2 rounded-xl" />
+                <button type="button" id="btnToggleAdvPass" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold t-brand cursor-pointer px-1.5 py-0.5">Ver</button>
+              </div>
+              <p class="t-muted mt-1">Al guardar, la sesión anterior del usuario se cerrará para que ingrese con su nueva contraseña.</p>
+            </div>
+            <p id="advPassErr" class="hidden text-xs font-bold t-brand"></p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--line);">
+              <button type="button" id="btnResetTempPass" class="keycap-mini-idle px-3 py-2 rounded-xl font-bold cursor-pointer">Usar clave temporal</button>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnCancelAdvPass" class="btn-red-ghost px-3.5 py-2 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                <button type="submit" id="btnSaveAdvPass" class="btn-red-solid px-4 py-2 rounded-xl font-bold cursor-pointer">Guardar contraseña</button>
+              </div>
+            </div>
+          </form>
+        `, (body) => {
+          body.querySelector('#btnCloseDlg').onclick = () => { SoundFX.tap(); closeDialog(); };
+          body.querySelector('#btnCancelAdvPass').onclick = () => { SoundFX.tap(); closeDialog(); };
+
+          const inp = body.querySelector('#advNewPass');
+          const toggle = body.querySelector('#btnToggleAdvPass');
+          toggle.onclick = () => {
+            SoundFX.tap();
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            toggle.textContent = show ? 'Ocultar' : 'Ver';
+          };
+
+          body.querySelector('#btnResetTempPass').onclick = async () => {
+            const errEl = body.querySelector('#advPassErr');
+            const btnTemp = body.querySelector('#btnResetTempPass');
+            errEl.classList.add('hidden');
+            btnTemp.disabled = true;
+            try {
+              const res = await api.request(`/advisors/${encodeURIComponent(a.id)}/reset-password`, {
+                method: 'POST',
+                body: {}
+              });
+              SoundFX.accept();
+              closeDialog();
+              await loadAllData(true);
+              showSnackbar(`Clave temporal de @${a.username}: ${res.tempPassword}`, 'primary');
+            } catch (err) {
+              SoundFX.error();
+              errEl.textContent = err.message || 'No se pudo restablecer la contraseña.';
+              errEl.classList.remove('hidden');
+              btnTemp.disabled = false;
+            }
+          };
+
+          body.querySelector('#advPassForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const errEl = body.querySelector('#advPassErr');
+            const btn = body.querySelector('#btnSaveAdvPass');
+            const password = inp.value;
+            if (password.length < 6) {
+              errEl.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            errEl.classList.add('hidden');
+            btn.disabled = true;
+            try {
+              await api.request(`/advisors/${encodeURIComponent(a.id)}/reset-password`, {
+                method: 'POST',
+                body: { password }
+              });
+              SoundFX.accept();
+              closeDialog();
+              await loadAllData(true);
+              showSnackbar(`Contraseña actualizada para @${a.username}`, 'primary');
+            } catch (err) {
+              SoundFX.error();
+              errEl.textContent = err.message || 'No se pudo actualizar la contraseña.';
+              errEl.classList.remove('hidden');
+              btn.disabled = false;
+            }
+          };
+        });
+      }
+
+      function openAppUpdateModal() {
+        let info = null;
+        let checking = true;
+        let errorMsg = '';
+
+        function renderContent() {
+          const installed = AppUpdater.getInstalledInfo();
+          const remote = info?.remote || null;
+          const hasUpdate = Boolean(info && (info.hasApkUpdate || info.hasWebUpdate));
+
+          openDialog(`
+            <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
+              <div>
+                <span class="text-xs font-bold t-brand">Contratos Claro</span>
+                <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">Actualización del aplicativo</h1>
+              </div>
+              <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="space-y-3 mt-4 text-xs">
+              <div class="grid grid-cols-2 gap-2.5 t-surface-alt border rounded-xl p-3" style="border-color: var(--line);">
+                <div>
+                  <div class="t-muted">Versión actual</div>
+                  <div class="font-bold font-mono t-ink mt-0.5">v${escapeHtml(installed.versionName)}</div>
+                </div>
+                <div>
+                  <div class="t-muted">Última disponible</div>
+                  <div class="font-bold font-mono ${hasUpdate ? 't-brand' : 't-ink'} mt-0.5">
+                    ${checking ? 'Comprobando...' : remote ? `v${escapeHtml(remote.versionName)}` : '—'}
+                  </div>
+                </div>
+              </div>
+
+              ${errorMsg ? `
+                <div class="p-2.5 rounded-xl t-surface-soft border t-brand font-semibold" style="border-color: var(--brand);">${escapeHtml(errorMsg)}</div>
+              ` : hasUpdate ? `
+                <div class="p-3 rounded-xl t-surface-soft border space-y-1.5" style="border-color: var(--brand);">
+                  <div class="font-bold t-brand">Nueva versión v${escapeHtml(remote.versionName)} disponible</div>
+                  ${remote.releaseNotes ? `<p class="t-ink leading-relaxed">${escapeHtml(remote.releaseNotes)}</p>` : ''}
+                </div>
+                <button type="button" id="btnAdminDownloadApk" class="btn-red-solid w-full py-2.5 rounded-xl font-bold cursor-pointer">
+                  ⬇ Descargar e instalar v${escapeHtml(remote.versionName)}
+                </button>
+              ` : info ? `
+                <div class="p-3 rounded-xl t-surface-alt border space-y-1" style="border-color: var(--line);">
+                  <div class="font-bold t-ink">✓ Aplicativo al día</div>
+                  <p class="t-muted">${remote?.releaseNotes ? escapeHtml(remote.releaseNotes) : 'Ya cuentas con la última versión.'}</p>
+                </div>
+              ` : `
+                <div class="p-3 rounded-xl t-surface-alt border text-center t-muted" style="border-color: var(--line);">Consultando versión en línea...</div>
+              `}
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="btnAdminRecheck" ${checking ? 'disabled' : ''} class="keycap-mini-idle py-2 px-3 rounded-xl font-bold cursor-pointer">
+                  ${checking ? 'Buscando...' : '↻ Buscar actualización'}
+                </button>
+                <button type="button" id="btnAdminReload" class="keycap-mini-idle py-2 px-3 rounded-xl font-bold cursor-pointer">
+                  ⚡ Recargar interfaz
+                </button>
+              </div>
+
+              ${!hasUpdate && remote?.apkUrl ? `
+                <button type="button" id="btnAdminDownloadApk" class="btn-red-ghost w-full py-2 rounded-xl font-bold cursor-pointer">
+                  📲 Descargar APK v${escapeHtml(remote.versionName)}
+                </button>
+              ` : ''}
+            </div>
+          `, (body) => {
+            body.querySelector('#btnCloseDlg').onclick = () => { SoundFX.tap(); closeDialog(); };
+            body.querySelector('#btnAdminRecheck')?.addEventListener('click', () => {
+              SoundFX.tap();
+              runCheck(true);
+            });
+            body.querySelector('#btnAdminReload')?.addEventListener('click', () => {
+              SoundFX.tap();
+              showSnackbar('Actualizando interfaz...', 'primary');
+              AppUpdater.reloadApp();
+            });
+            body.querySelector('#btnAdminDownloadApk')?.addEventListener('click', () => {
+              SoundFX.accept();
+              AppUpdater.downloadApkUpdate(remote);
+              showSnackbar(`Descargando Contratos Claro v${remote.versionName}...`, 'primary');
+            });
+          });
+        }
+
+        async function runCheck(manual = false) {
+          checking = true;
+          errorMsg = '';
+          renderContent();
+          try {
+            info = await AppUpdater.checkForUpdate();
+            checking = false;
+            renderContent();
+            if (manual) {
+              if (info.hasApkUpdate || info.hasWebUpdate) {
+                SoundFX.notify();
+                showSnackbar(`Nueva versión v${info.remote.versionName} disponible`, 'primary');
+              } else {
+                SoundFX.accept();
+                showSnackbar(`Aplicativo al día (v${info.installed.versionName})`, 'primary');
+              }
+            }
+          } catch (err) {
+            checking = false;
+            errorMsg = err?.message || 'No se pudo verificar actualizaciones.';
+            renderContent();
+            if (manual) {
+              SoundFX.error();
+              showSnackbar('Error al buscar actualizaciones', 'dark');
+            }
+          }
+        }
+
+        runCheck(false);
+      }
+
       function openContractModal(contractId = null) {
         const today = getTodayIso();
         const editing = contractId ? state.contracts.find((c) => c.id === contractId) : null;
@@ -745,7 +982,7 @@
           advisorId: state.advisors.find((a) => a.active)?.id || state.advisors[0]?.id || '',
           clientName: '',
           dni: '',
-          plan: 'Postpago Max 69.90',
+          plan: '',
           dueDate: today,
           urgent: false,
           status: 'pending',
@@ -768,7 +1005,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="fClient" class="block font-bold t-ink mb-1">Nombre / Razón social *</label>
-                <input id="fClient" type="text" required autofocus value="${escapeHtml(c.clientName)}" placeholder="Ej. Juan Pérez Ríos" class="t-input w-full px-3 py-2 rounded-xl" />
+                <input id="fClient" type="text" required autofocus value="${escapeHtml(c.clientName)}" placeholder="Nombre completo o razón social" class="t-input w-full px-3 py-2 rounded-xl" />
               </div>
               <div>
                 <label for="fDni" class="block font-bold t-ink mb-1">DNI / RUC *</label>
@@ -779,7 +1016,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="fPlan" class="block font-bold t-ink mb-1">Plan / Servicio *</label>
-                <input id="fPlan" type="text" required value="${escapeHtml(c.plan)}" placeholder="Ej. Postpago Max 69.90" class="t-input w-full px-3 py-2 rounded-xl" />
+                <input id="fPlan" type="text" required value="${escapeHtml(c.plan)}" placeholder="Nombre del plan o servicio" class="t-input w-full px-3 py-2 rounded-xl" />
               </div>
               <div>
                 <label for="fAdvisor" class="block font-bold t-ink mb-1">Asesor asignado *</label>
@@ -1074,11 +1311,6 @@
 
       function openBulkImportModal() {
         const today = getTodayIso();
-        const sampleCsv = [
-          'Renato Silva Paredes, 46910283, Postpago Max 69.90, cmendoza',
-          'Distribuidora Norte SAC, 20608123941, Corporativo 5 Líneas, lparedes',
-          'Milagros Vega Soto, 74512098, Fibra 400 Mbps, dquispe'
-        ].join('\n');
 
         openDialog(`
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
@@ -1091,7 +1323,7 @@
 
           <form id="bulkForm" class="space-y-3 mt-4 text-xs">
             <p class="t-muted">Pega una fila por contrato con formato: <code class="t-brand font-mono">Cliente, DNI/RUC, Plan, usuario_asesor</code></p>
-            <textarea id="bulkText" rows="5" autofocus class="t-input w-full p-3 rounded-xl font-mono leading-relaxed">${escapeHtml(sampleCsv)}</textarea>
+            <textarea id="bulkText" rows="5" autofocus placeholder="Nombre del cliente, DNI o RUC, Plan, usuario" class="t-input w-full p-3 rounded-xl font-mono leading-relaxed"></textarea>
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label for="bulkDue" class="block font-bold t-ink mb-1">Fecha límite del lote</label>
@@ -1121,7 +1353,7 @@
               return {
                 clientName: parts[0] || '',
                 dni: parts[1] || '',
-                plan: parts[2] || 'Postpago Max 69.90',
+                plan: parts[2] || 'Plan Claro',
                 advisorUsername: parts[3] || ''
               };
             }).filter((x) => x.clientName && x.dni);
@@ -1234,7 +1466,7 @@
       function openAdvisorModal(advisorId = null) {
         const editing = advisorId ? state.advisors.find((a) => a.id === advisorId) : null;
         const a = editing || {
-          id: 'Automático',
+          id: '',
           username: '',
           name: '',
           dni: '',
@@ -1248,7 +1480,7 @@
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">${editing ? 'Editar asesor en BD' : 'Nuevo asesor de ventas'}</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(a.id)}</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${editing ? escapeHtml(a.name) : 'Registrar usuario'}</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1257,18 +1489,18 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="aName" class="block font-bold t-ink mb-1">Nombre completo *</label>
-                <input id="aName" type="text" required autofocus value="${escapeHtml(a.name)}" placeholder="Ej. Marco Antonio Silva" class="t-input w-full px-3 py-2 rounded-xl" />
+                <input id="aName" type="text" autocomplete="name" required autofocus value="${escapeHtml(a.name)}" placeholder="Nombre completo" class="t-input w-full px-3 py-2 rounded-xl" />
               </div>
               <div>
                 <label for="aUser" class="block font-bold t-ink mb-1">Usuario de acceso *</label>
-                <input id="aUser" type="text" required value="${escapeHtml(a.username)}" placeholder="ej. msilva" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
+                <input id="aUser" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" required value="${escapeHtml(a.username)}" placeholder="Nombre de usuario" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label for="aDni" class="block font-bold t-ink mb-1">DNI *</label>
-                <input id="aDni" type="text" required value="${escapeHtml(a.dni)}" placeholder="8 dígitos" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
+                <input id="aDni" type="text" inputmode="numeric" required value="${escapeHtml(a.dni)}" placeholder="8 dígitos" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
               </div>
               <div>
                 <label for="aZone" class="block font-bold t-ink mb-1">Zona</label>
@@ -1278,13 +1510,17 @@
               </div>
               <div>
                 <label for="aPhone" class="block font-bold t-ink mb-1">Celular</label>
-                <input id="aPhone" type="text" value="${escapeHtml(a.phone || '')}" placeholder="999 000 000" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
+                <input id="aPhone" type="tel" autocomplete="tel" value="${escapeHtml(a.phone || '')}" placeholder="Número de celular" class="t-input w-full px-3 py-2 rounded-xl font-mono" />
               </div>
             </div>
 
             ${editing ? '' : `
-              <div class="p-2.5 rounded-xl t-surface-soft border t-muted" style="border-color: var(--line-strong);">
-                Contraseña inicial cifrada con bcrypt: <strong class="t-brand font-mono">Claro2026*</strong>
+              <div>
+                <label for="aInitPass" class="block font-bold t-ink mb-1">Contraseña inicial (opcional, mín. 6 caracteres)</label>
+                <div class="relative">
+                  <input id="aInitPass" name="new-password" type="password" autocomplete="new-password" minlength="6" placeholder="Déjalo vacío para usar clave temporal" class="t-input w-full pl-3 pr-16 py-2 rounded-xl" />
+                  <button type="button" id="btnToggleInitPass" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold t-brand cursor-pointer px-1.5 py-0.5">Ver</button>
+                </div>
               </div>
             `}
 
@@ -1297,9 +1533,26 @@
           body.querySelector('#btnCloseDlg').onclick = () => { SoundFX.tap(); closeDialog(); };
           body.querySelector('#btnCancelAdv').onclick = () => { SoundFX.tap(); closeDialog(); };
 
+          const initPassInput = body.querySelector('#aInitPass');
+          const toggleInitBtn = body.querySelector('#btnToggleInitPass');
+          if (initPassInput && toggleInitBtn) {
+            toggleInitBtn.onclick = () => {
+              SoundFX.tap();
+              const show = initPassInput.type === 'password';
+              initPassInput.type = show ? 'text' : 'password';
+              toggleInitBtn.textContent = show ? 'Ocultar' : 'Ver';
+            };
+          }
+
           body.querySelector('#advisorForm').onsubmit = async (e) => {
             e.preventDefault();
             const btn = body.querySelector('#btnSaveAdv');
+            const customPassword = initPassInput ? initPassInput.value : '';
+            if (!editing && customPassword && customPassword.length < 6) {
+              SoundFX.error();
+              showSnackbar('La contraseña inicial debe tener al menos 6 caracteres', 'dark');
+              return;
+            }
             btn.disabled = true;
             const payload = {
               name: body.querySelector('#aName').value.trim(),
@@ -1308,7 +1561,8 @@
               zone: body.querySelector('#aZone').value,
               phone: body.querySelector('#aPhone').value.trim(),
               supervisor: '',
-              active: a.active
+              active: a.active,
+              ...(!editing && customPassword ? { password: customPassword } : {})
             };
 
             try {
@@ -1337,7 +1591,12 @@
                 SoundFX.accept();
                 closeDialog();
                 await loadAllData(true);
-                showSnackbar(`Asesor @${res.advisor.username} creado (clave: ${res.tempPassword})`, 'primary');
+                showSnackbar(
+                  res.customPassword
+                    ? `Usuario @${res.advisor.username} creado con su contraseña`
+                    : `Usuario @${res.advisor.username} creado (clave temporal: ${res.tempPassword})`,
+                  'primary'
+                );
               }
             } catch (err) {
               SoundFX.error();
@@ -1439,7 +1698,7 @@
               <form id="superLoginForm" class="space-y-3.5 text-xs">
                 <div>
                   <label for="suUser" class="block font-bold t-muted mb-1">Usuario administrador</label>
-                  <input id="suUser" type="text" autocomplete="username" placeholder="Ej. andresarche" required class="t-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+                  <input id="suUser" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="Ingresa tu usuario" required class="t-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
                 </div>
                 <div>
                   <label for="suPass" class="block font-bold t-muted mb-1">Contraseña</label>
@@ -1883,10 +2142,13 @@
           <div class="space-y-3.5 screen-enter">
             <div class="t-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-bold t-ink">Base de Datos de Asesores (${state.advisors.length})</h2>
-                <p class="text-xs t-muted">Los asesores activos pueden iniciar sesión en la app web PWA.</p>
+                <h2 class="text-sm font-bold t-ink">Usuarios y Asesores (${state.advisors.length})</h2>
+                <p class="text-xs t-muted">Gestiona accesos y contraseñas de todos los usuarios y del Super Usuario.</p>
               </div>
-              <button type="button" id="btnNewAdvisor" class="btn-red-solid px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer">+ Nuevo Asesor</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnAdminSelfPass" class="btn-red-ghost px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer">🔐 Mi contraseña</button>
+                <button type="button" id="btnNewAdvisor" class="btn-red-solid px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer">+ Nuevo Asesor</button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1905,7 +2167,7 @@
                         </div>
                         <div class="min-w-0">
                           <h3 class="text-sm font-bold t-ink truncate">${escapeHtml(a.name)}</h3>
-                          <div class="text-xs font-mono t-brand font-semibold">@${escapeHtml(a.username)} · ${escapeHtml(a.id)}</div>
+                          <div class="text-xs font-mono t-brand font-semibold">@${escapeHtml(a.username)}</div>
                           <div class="text-xs t-muted">DNI ${escapeHtml(a.dni)} · ${escapeHtml(a.zone)} · ${escapeHtml(a.phone || '—')}</div>
                         </div>
                       </div>
@@ -1941,7 +2203,7 @@
 
                     <div class="flex flex-wrap items-center gap-2 pt-1">
                       <button type="button" data-adv-edit="${a.id}" class="btn-red-solid flex-1 py-1.5 px-2.5 rounded-xl text-xs font-bold cursor-pointer">Editar</button>
-                      <button type="button" data-adv-reset="${a.id}" class="btn-red-ghost flex-1 py-1.5 px-2.5 rounded-xl text-xs font-bold cursor-pointer">🔑 Reset clave</button>
+                      <button type="button" data-adv-pass="${a.id}" class="btn-red-ghost flex-1 py-1.5 px-2.5 rounded-xl text-xs font-bold cursor-pointer">🔑 Cambiar clave</button>
                       <button type="button" data-adv-toggle="${a.id}" class="btn-red-ghost py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer">${a.active ? 'Suspender' : 'Activar'}</button>
                     </div>
                   </article>
@@ -1978,20 +2240,24 @@
             <div class="t-card rounded-2xl p-4 space-y-2">
               ${rows.length === 0 ? `
                 <div class="py-8 text-center text-xs t-muted">No hay eventos registrados para este filtro.</div>
-              ` : rows.map((ev) => `
-                <div class="flex items-start justify-between gap-3 p-2.5 rounded-xl t-surface-alt border text-xs" style="border-color: var(--line);">
-                  <div class="flex items-start gap-2.5 min-w-0">
-                    <span class="px-2 py-0.5 rounded-md font-bold shrink-0 ${ev.role === 'super' ? 'text-white' : 't-surface-soft border t-brand'}" style="${ev.role === 'super' ? 'background-color: var(--brand);' : 'border-color: var(--line-strong);'}">
-                      ${escapeHtml(ev.actor)}
-                    </span>
-                    <div class="min-w-0">
-                      <span class="font-mono font-bold t-brand mr-1.5">${escapeHtml(ev.contractId)}</span>
-                      <span class="t-ink">${escapeHtml(ev.detail)}</span>
+              ` : rows.map((ev) => {
+                const rawRef = String(ev.contractId || '');
+                const showRef = rawRef && !/^ADV-/i.test(rawRef) && !/^SUPER-/i.test(rawRef);
+                return `
+                  <div class="flex items-start justify-between gap-3 p-2.5 rounded-xl t-surface-alt border text-xs" style="border-color: var(--line);">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                      <span class="px-2 py-0.5 rounded-md font-bold shrink-0 ${ev.role === 'super' ? 'text-white' : 't-surface-soft border t-brand'}" style="${ev.role === 'super' ? 'background-color: var(--brand);' : 'border-color: var(--line-strong);'}">
+                        ${escapeHtml(ev.actor)}
+                      </span>
+                      <div class="min-w-0">
+                        ${showRef ? `<span class="font-mono font-bold t-brand mr-1.5">${escapeHtml(rawRef)}</span>` : ''}
+                        <span class="t-ink">${escapeHtml(ev.detail)}</span>
+                      </div>
                     </div>
+                    <span class="font-mono t-muted shrink-0">${escapeHtml(ev.time)}</span>
                   </div>
-                  <span class="font-mono t-muted shrink-0">${escapeHtml(ev.time)}</span>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
           </div>
         `;
@@ -2011,7 +2277,7 @@
           dashboard: { h: 'Panel General de Control', sub: 'Supervisión en tiempo real de contratos entregados y pendientes' },
           contracts: { h: 'Gestión Total de Contratos', sub: 'Crea, edita, importa en lote, reasigna o exporta a Excel/CSV' },
           regularizations: { h: 'Regularizaciones y Desbloqueos', sub: 'Autoriza fechas, reinicia límites 2/2 o cierra pendientes' },
-          advisors: { h: 'Asesores y Accesos', sub: 'Administra usuarios de la app web PWA y sus zonas' },
+          advisors: { h: 'Asesores y Accesos', sub: 'Administra usuarios de la app web PWA y sus contraseñas' },
           audit: { h: 'Auditoría de Movimientos', sub: 'Trazabilidad completa sincronizada en vivo' }
         };
 
@@ -2051,11 +2317,12 @@
               <div class="space-y-2.5 pt-4 border-t" style="border-color: var(--line);">
                 <div class="p-3 rounded-xl t-surface-soft border text-xs" style="border-color: var(--line-strong);">
                   <div class="font-bold t-ink">${escapeHtml(state.adminUser?.name || 'Super Usuario')}</div>
-                  <div class="t-brand font-mono">@${escapeHtml(state.adminUser?.username || 'andresarche')}</div>
+                  <div class="t-brand font-mono">@${escapeHtml(state.adminUser?.username || '')}</div>
                   <div id="adminLiveBadge" class="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold">${buildLiveBadgeInner()}</div>
                 </div>
                 <a href="./index.html" target="_blank" rel="noopener" class="keycap-mini-idle w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1">📱 Abrir App Asesor</a>
                 <button type="button" id="btnSidePass" class="keycap-mini-idle w-full py-1.5 rounded-xl text-xs font-bold cursor-pointer">🔑 Cambiar mi clave</button>
+                <button type="button" id="btnSideUpdate" class="keycap-mini-idle w-full py-1.5 rounded-xl text-xs font-bold cursor-pointer">⬇ Actualizar app</button>
                 <button type="button" id="btnSideLogout" class="btn-red-ghost w-full py-1.5 rounded-xl text-xs font-bold cursor-pointer">Cerrar sesión</button>
               </div>
             </aside>
@@ -2071,8 +2338,10 @@
                   </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2">
                   <button type="button" id="btnTopQuickNew" class="btn-red-solid px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer hidden sm:inline-flex items-center gap-1">+ Contrato</button>
+                  <button type="button" id="btnMobPass" class="lg:hidden keycap-mini-idle px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer" title="Cambiar mi contraseña">🔑</button>
+                  <button type="button" id="btnMobUpdate" class="lg:hidden keycap-mini-idle px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer" title="Actualizar aplicativo">⬇</button>
                   <button type="button" id="btnToggleSound" class="keycap-mini-idle px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer" title="Activar/Silenciar sonido">
                     ${SoundFX.isEnabled() ? '🔊' : '🔇'}
                   </button>
@@ -2175,6 +2444,9 @@
         });
         document.getElementById('btnTopQuickNew')?.addEventListener('click', () => { SoundFX.tap(); openContractModal(null); });
         document.getElementById('btnSidePass')?.addEventListener('click', () => { SoundFX.tap(); openChangePasswordModal(); });
+        document.getElementById('btnMobPass')?.addEventListener('click', () => { SoundFX.tap(); openChangePasswordModal(); });
+        document.getElementById('btnSideUpdate')?.addEventListener('click', () => { SoundFX.tap(); openAppUpdateModal(); });
+        document.getElementById('btnMobUpdate')?.addEventListener('click', () => { SoundFX.tap(); openAppUpdateModal(); });
         document.getElementById('btnSideLogout')?.addEventListener('click', () => { SoundFX.tap(); handleLogout(''); });
         document.getElementById('btnMobLogout')?.addEventListener('click', () => { SoundFX.tap(); handleLogout(''); });
         document.getElementById('btnSyncNow')?.addEventListener('click', async () => {
@@ -2298,24 +2570,13 @@
         }
 
         if (state.tab === 'advisors') {
+          document.getElementById('btnAdminSelfPass')?.addEventListener('click', () => { SoundFX.tap(); openChangePasswordModal(); });
           document.getElementById('btnNewAdvisor')?.addEventListener('click', () => { SoundFX.tap(); openAdvisorModal(null); });
           document.querySelectorAll('[data-adv-edit]').forEach((btn) => {
             btn.addEventListener('click', () => { SoundFX.tap(); openAdvisorModal(btn.dataset.advEdit); });
           });
-          document.querySelectorAll('[data-adv-reset]').forEach((btn) => {
-            btn.addEventListener('click', async () => {
-              const id = btn.dataset.advReset;
-              const a = getAdvisor(id);
-              try {
-                const res = await api.request(`/advisors/${encodeURIComponent(id)}/reset-password`, { method: 'POST' });
-                SoundFX.accept();
-                await loadAllData(true);
-                showSnackbar(`Clave de @${a.username} reseteada a ${res.tempPassword}`, 'primary');
-              } catch (err) {
-                SoundFX.error();
-                showSnackbar(err.message || 'No se pudo resetear la clave', 'dark');
-              }
-            });
+          document.querySelectorAll('[data-adv-pass]').forEach((btn) => {
+            btn.addEventListener('click', () => { SoundFX.tap(); openAdvisorPasswordModal(btn.dataset.advPass); });
           });
           document.querySelectorAll('[data-adv-toggle]').forEach((btn) => {
             btn.addEventListener('click', async () => {

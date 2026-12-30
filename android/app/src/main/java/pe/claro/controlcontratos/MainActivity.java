@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
@@ -186,6 +187,12 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
 
         webView.addJavascriptInterface(new NativeBridge(), "AndroidApp");
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (UrlPolicy.isSafeExternalUrl(url)) {
+                openUrlInExternalBrowser(url);
+            }
+        });
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -473,6 +480,58 @@ public class MainActivity extends Activity {
             syncPrefs().edit()
                     .putString(ContractSyncJobService.KEY_KNOWN_JSON, knownJson)
                     .apply();
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public long getAppVersionCode() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    return info.getLongVersionCode();
+                }
+                return info.versionCode;
+            } catch (Exception e) {
+                return 0L;
+            }
+        }
+
+        @JavascriptInterface
+        public String getAppVersionName() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return info.versionName != null ? info.versionName : "";
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(String url) {
+            if (!UrlPolicy.isSafeExternalUrl(url)) {
+                return;
+            }
+            runOnUiThread(() -> openUrlInExternalBrowser(url));
+        }
+
+        @JavascriptInterface
+        public void clearWebCacheAndReload() {
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.clearCache(true);
+                    webView.reload();
+                }
+            });
+        }
+    }
+
+    private void openUrlInExternalBrowser(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ignored) {
+            Toast.makeText(this, "No se pudo abrir el enlace de descarga", Toast.LENGTH_SHORT).show();
         }
     }
 }

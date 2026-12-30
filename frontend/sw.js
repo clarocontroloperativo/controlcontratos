@@ -1,4 +1,4 @@
-const CACHE_NAME = 'contratos-claro-shell-v3';
+const CACHE_NAME = 'contratos-claro-shell-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -25,13 +25,20 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Nunca interceptar llamadas al backend en Cloud Run ni flujos SSE
+  // Nunca interceptar llamadas al backend en Cloud Run, flujos SSE, version.json ni descargas APK
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/version.json') || url.pathname.toLowerCase().endsWith('.apk')) return;
 
   event.respondWith(
     fetch(req)

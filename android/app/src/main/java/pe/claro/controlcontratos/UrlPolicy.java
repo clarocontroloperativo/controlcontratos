@@ -35,6 +35,9 @@ public final class UrlPolicy {
             if (path == null) {
                 return false;
             }
+            if (path.toLowerCase(Locale.US).endsWith(".apk")) {
+                return false;
+            }
             return path.equals(ALLOWED_PATH_PREFIX) || path.startsWith(ALLOWED_PATH_PREFIX + "/");
         } catch (IllegalArgumentException e) {
             return false;

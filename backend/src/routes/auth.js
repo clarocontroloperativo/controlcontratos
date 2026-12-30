@@ -103,7 +103,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
       const target = store.users.find((u) => u.id === req.user.id);
       if (target) target.passwordHash = passwordHash;
       pushAudit({
-        contractId: req.user.id,
+        contractId: `@${req.user.username}`,
         actor: req.user.role === 'super' ? 'SUPER ADMIN' : `@${req.user.username}`,
         role: req.user.role,
         detail: `Actualizó su contraseña de acceso (@${req.user.username}).`

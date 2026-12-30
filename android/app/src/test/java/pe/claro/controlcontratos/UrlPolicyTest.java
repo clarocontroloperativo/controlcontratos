@@ -44,4 +44,11 @@ public class UrlPolicyTest {
         assertFalse(UrlPolicy.isAllowedApiUrl(""));
         assertFalse(UrlPolicy.isAllowedApiUrl(null));
     }
+
+    @Test
+    public void opensApkDownloadsExternally() {
+        String apkUrl = "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.3.0.apk";
+        assertFalse(UrlPolicy.isInAppUrl(apkUrl));
+        assertTrue(UrlPolicy.isSafeExternalUrl(apkUrl));
+    }
 }

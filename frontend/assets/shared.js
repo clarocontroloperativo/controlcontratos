@@ -507,6 +507,129 @@
     };
   })();
 
+  // =========================================================
+  // 6. ACTUALIZADOR INTEGRADO DEL APLICATIVO (APK + WEB/PWA)
+  // =========================================================
+  const APP_WEB_VERSION = '1.3.0';
+  const APP_WEB_VERSION_CODE = 4;
+
+  const AppUpdater = (() => {
+    function getInstalledInfo() {
+      const bridge = global.AndroidApp;
+      if (bridge) {
+        if (typeof bridge.getAppVersionCode === 'function' && typeof bridge.getAppVersionName === 'function') {
+          try {
+            const code = Number(bridge.getAppVersionCode()) || 0;
+            const name = String(bridge.getAppVersionName() || APP_WEB_VERSION);
+            return { isAndroidApk: true, versionCode: code, versionName: name, legacyApk: false };
+          } catch (_) {}
+        }
+        return { isAndroidApk: true, versionCode: 3, versionName: '1.2.0 o anterior', legacyApk: true };
+      }
+      return {
+        isAndroidApk: false,
+        versionCode: APP_WEB_VERSION_CODE,
+        versionName: APP_WEB_VERSION,
+        legacyApk: false
+      };
+    }
+
+    async function checkForUpdate() {
+      const installed = getInstalledInfo();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration()
+          .then((reg) => { if (reg) reg.update().catch(() => {}); })
+          .catch(() => {});
+      }
+
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`No se pudo consultar la versión (${res.status})`);
+      }
+      const remote = await res.json();
+      const remoteCode = Number(remote.versionCode) || 0;
+      const remoteName = String(remote.versionName || APP_WEB_VERSION);
+      const hasApkUpdate = installed.isAndroidApk && remoteCode > installed.versionCode;
+      const hasWebUpdate = !installed.isAndroidApk && remoteName !== APP_WEB_VERSION;
+
+      return {
+        installed,
+        remote: {
+          versionCode: remoteCode,
+          versionName: remoteName,
+          apkUrl: String(remote.apkUrl || ''),
+          externalApkUrl: String(remote.externalApkUrl || remote.apkUrl || ''),
+          releaseNotes: String(remote.releaseNotes || ''),
+          updatedAt: String(remote.updatedAt || '')
+        },
+        hasApkUpdate,
+        hasWebUpdate,
+        upToDate: !hasApkUpdate && !hasWebUpdate,
+        checkedAt: Date.now()
+      };
+    }
+
+    function downloadApkUpdate(remote) {
+      const apkUrl = remote?.apkUrl || 'https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.3.0.apk';
+      const externalUrl = remote?.externalApkUrl || apkUrl;
+      const bridge = global.AndroidApp;
+
+      if (bridge && typeof bridge.openExternalUrl === 'function') {
+        try {
+          bridge.openExternalUrl(apkUrl);
+          return true;
+        } catch (_) {}
+      }
+      if (bridge) {
+        // En versiones previas del APK (v1.1/v1.2) sin openExternalUrl, un host externo abre el navegador para descargar el APK
+        window.location.href = externalUrl;
+        return true;
+      }
+      const a = document.createElement('a');
+      a.href = apkUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
+    }
+
+    async function reloadApp() {
+      const bridge = global.AndroidApp;
+      if (bridge && typeof bridge.clearWebCacheAndReload === 'function') {
+        try {
+          bridge.clearWebCacheAndReload();
+          return;
+        } catch (_) {}
+      }
+      try {
+        if ('caches' in global) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } else if (reg) {
+            await reg.update();
+          }
+        }
+      } catch (_) {}
+      window.location.reload();
+    }
+
+    return {
+      APP_WEB_VERSION,
+      APP_WEB_VERSION_CODE,
+      getInstalledInfo,
+      checkForUpdate,
+      downloadApkUpdate,
+      reloadApp
+    };
+  })();
+
   global.CCShared = {
     MAX_EXTENSIONS,
     NOT_DELIVERED_REASONS,
@@ -516,6 +639,7 @@
     renderAppLogo,
     SoundFX,
     AppNotify,
+    AppUpdater,
     getTodayIso,
     isIsoDate,
     isoToDate,

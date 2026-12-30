@@ -37,7 +37,14 @@ router.post('/', async (req, res) => {
       return res.status(409).json({ error: `El usuario @${username} ya está registrado.` });
     }
 
-    const passwordHash = await hashPassword(DEFAULT_TEMP_PASSWORD);
+    const rawPassword = req.body?.password !== undefined ? String(req.body.password) : '';
+    const customPassword = rawPassword.trim() !== '';
+    if (customPassword && rawPassword.length < 6) {
+      return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres.' });
+    }
+    const initialPassword = customPassword ? rawPassword : DEFAULT_TEMP_PASSWORD;
+
+    const passwordHash = await hashPassword(initialPassword);
     const { advisor, audit } = await db.mutate(['users', 'audit', '_system'], ({ store, nextId, pushAudit }) => {
       const id = nextId('advisor');
       const newUser = {
@@ -55,16 +62,20 @@ router.post('/', async (req, res) => {
       };
       store.users.push(newUser);
       const aud = pushAudit({
-        contractId: id,
+        contractId: `@${username}`,
         actor: 'SUPER ADMIN',
         role: 'super',
-        detail: `Creó nuevo asesor @${username} (${zone}).`
+        detail: `Creó nuevo usuario @${username} (${zone}).`
       });
       return { advisor: sanitizeUser(newUser), audit: aud };
     });
 
     broadcast('advisor_updated', { advisor, audit }, [advisor.id]);
-    return res.status(201).json({ advisor, tempPassword: DEFAULT_TEMP_PASSWORD });
+    return res.status(201).json({
+      advisor,
+      customPassword,
+      ...(customPassword ? {} : { tempPassword: DEFAULT_TEMP_PASSWORD })
+    });
   } catch (err) {
     console.error('[POST /advisors] error:', err);
     return res.status(500).json({ error: 'No se pudo crear el asesor.' });
@@ -106,12 +117,12 @@ router.put('/:id', async (req, res) => {
       };
       store.users[idx] = next;
       const aud = pushAudit({
-        contractId: prev.id,
+        contractId: `@${username}`,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: req.body?.isUndo
-          ? `Deshizo edición del asesor @${username}.`
-          : `Editó datos del asesor @${username} (${zone}).`
+          ? `Deshizo edición del usuario @${username}.`
+          : `Editó datos del usuario @${username} (${zone}).`
       });
       return { advisor: sanitizeUser(next), previous: sanitizeUser(prev), audit: aud };
     });
@@ -132,28 +143,41 @@ router.post('/:id/reset-password', async (req, res) => {
       return res.status(404).json({ error: 'Asesor no encontrado.' });
     }
 
-    const newPass = req.body?.password && String(req.body.password).length >= 6
-      ? String(req.body.password)
-      : DEFAULT_TEMP_PASSWORD;
+    const provided = req.body?.password !== undefined && String(req.body.password) !== '';
+    if (provided && String(req.body.password).length < 6) {
+      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    }
+
+    const newPass = provided ? String(req.body.password) : DEFAULT_TEMP_PASSWORD;
     const passwordHash = await hashPassword(newPass);
 
     const { audit } = await db.mutate(['users', 'audit'], ({ store, pushAudit }) => {
       const target = store.users.find((u) => u.id === req.params.id);
       if (target) target.passwordHash = passwordHash;
       const aud = pushAudit({
-        contractId: current.id,
+        contractId: `@${current.username}`,
         actor: 'SUPER ADMIN',
         role: 'super',
-        detail: `Reseteó contraseña del asesor @${current.username} (temporal: ${DEFAULT_TEMP_PASSWORD}).`
+        detail: provided
+          ? `Actualizó la contraseña del usuario @${current.username}.`
+          : `Restableció la contraseña temporal del usuario @${current.username}.`
       });
       return { audit: aud };
     });
 
+    forceLogoutUser(
+      current.id,
+      'Tu contraseña fue actualizada por el Super Usuario. Inicia sesión con tu nueva clave.'
+    );
     broadcast('audit_updated', { audit }, null);
-    return res.json({ ok: true, tempPassword: newPass });
+    return res.json({
+      ok: true,
+      custom: provided,
+      ...(provided ? {} : { tempPassword: DEFAULT_TEMP_PASSWORD })
+    });
   } catch (err) {
     console.error('[POST /advisors/:id/reset-password] error:', err);
-    return res.status(500).json({ error: 'No se pudo resetear la contraseña.' });
+    return res.status(500).json({ error: 'No se pudo actualizar la contraseña.' });
   }
 });
 
@@ -170,7 +194,7 @@ router.post('/:id/toggle-active', async (req, res) => {
       store.users[idx].active = !prev;
       const next = store.users[idx];
       const aud = pushAudit({
-        contractId: next.id,
+        contractId: `@${next.username}`,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: `${next.active ? 'Reactivó' : 'Suspendió'} acceso a la app para @${next.username}.`
