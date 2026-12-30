@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { collections, addAuditEntry } = require('../db');
+const db = require('../db');
 const {
   verifyPassword,
   hashPassword,
@@ -25,17 +25,11 @@ router.post('/login', loginRateLimit, async (req, res) => {
       return res.status(400).json({ error: 'Ingresa tu usuario y contraseña.' });
     }
 
-    // Buscar primero por username, luego por DNI
-    let snap = await collections.users.where('username', '==', rawUser).limit(1).get();
-    if (snap.empty) {
-      snap = await collections.users.where('dni', '==', rawUser).limit(1).get();
-    }
-
-    if (snap.empty) {
+    const userDoc = db.findUserByLogin(rawUser);
+    if (!userDoc) {
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     }
 
-    const userDoc = snap.docs[0].data();
     const valid = await verifyPassword(password, userDoc.passwordHash);
     if (!valid) {
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
@@ -54,7 +48,6 @@ router.post('/login', loginRateLimit, async (req, res) => {
 
     const safeUser = sanitizeUser(userDoc);
     const token = await signAccessToken(safeUser);
-
     return res.json({ token, user: safeUser });
   } catch (err) {
     console.error('[auth/login] error:', err);
@@ -67,7 +60,7 @@ router.get('/me', requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
 
-// POST /auth/sse-token — ticket de 60 s de un solo propósito para EventSource
+// POST /auth/sse-token
 router.post('/sse-token', requireAuth, async (req, res) => {
   try {
     const sseToken = await signSseTicket(req.user);
@@ -78,7 +71,7 @@ router.post('/sse-token', requireAuth, async (req, res) => {
   }
 });
 
-// POST /auth/change-password — permite al usuario autenticado (ej. superadmin) cambiar su clave
+// POST /auth/change-password
 router.post('/change-password', requireAuth, async (req, res) => {
   try {
     const currentPassword = String(req.body?.currentPassword || '');
@@ -88,25 +81,26 @@ router.post('/change-password', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
     }
 
-    const ref = collections.users.doc(req.user.id);
-    const snap = await ref.get();
-    if (!snap.exists) {
+    const currentUser = db.getUserById(req.user.id);
+    if (!currentUser) {
       return res.status(404).json({ error: 'Usuario no encontrado.' });
     }
 
-    const ok = await verifyPassword(currentPassword, snap.data().passwordHash);
+    const ok = await verifyPassword(currentPassword, currentUser.passwordHash);
     if (!ok) {
       return res.status(401).json({ error: 'La contraseña actual no es correcta.' });
     }
 
     const passwordHash = await hashPassword(newPassword);
-    await ref.update({ passwordHash, updatedAtMs: Date.now() });
-
-    await addAuditEntry({
-      contractId: req.user.id,
-      actor: req.user.role === 'super' ? 'SUPER ADMIN' : `@${req.user.username}`,
-      role: req.user.role,
-      detail: `Actualizó su contraseña de acceso (@${req.user.username}).`
+    await db.mutate(['users', 'audit'], ({ store, pushAudit }) => {
+      const target = store.users.find((u) => u.id === req.user.id);
+      if (target) target.passwordHash = passwordHash;
+      pushAudit({
+        contractId: req.user.id,
+        actor: req.user.role === 'super' ? 'SUPER ADMIN' : `@${req.user.username}`,
+        role: req.user.role,
+        detail: `Actualizó su contraseña de acceso (@${req.user.username}).`
+      });
     });
 
     return res.json({ ok: true, message: 'Contraseña actualizada correctamente.' });

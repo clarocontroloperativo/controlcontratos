@@ -3,9 +3,8 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { ALLOWED_ORIGINS, FIRESTORE_DATABASE_ID } = require('./config');
-const { getJwtSecret } = require('./db');
-const { ensureInitialSeed } = require('./seedData');
+const { ALLOWED_ORIGINS, SPREADSHEET_ID } = require('./config');
+const db = require('./db');
 const { getClientStats } = require('./sse');
 
 const authRoutes = require('./routes/auth');
@@ -26,7 +25,6 @@ app.use(
 app.use(
   cors({
     origin(origin, callback) {
-      // Permite solicitudes sin Origin (curl, health checks, apps nativas) o desde orígenes autorizados
       if (!origin || ALLOWED_ORIGINS.includes(origin)) {
         return callback(null, true);
       }
@@ -40,52 +38,13 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 
-// Asegura inicialización única de clave JWT y datos semilla dentro de una petición activa
-let bootstrapPromise = null;
-let bootstrapped = false;
-
-function withTimeout(promise, ms, label) {
-  let timer;
-  return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Timeout (${ms}ms) en ${label}`)), ms);
-    })
-  ]);
-}
-
-function ensureBootstrapped() {
-  if (bootstrapped) return Promise.resolve();
-  if (!bootstrapPromise) {
-    bootstrapPromise = withTimeout(
-      (async () => {
-        console.log('[bootstrap] Obteniendo clave JWT...');
-        await getJwtSecret();
-        console.log('[bootstrap] Verificando datos semilla...');
-        const res = await ensureInitialSeed();
-        if (res.seeded) {
-          console.log(`[bootstrap] Base inicializada: ${res.usersCount} usuarios, ${res.contractsCount} contratos.`);
-        } else {
-          console.log('[bootstrap] Base ya inicializada.');
-        }
-        bootstrapped = true;
-      })(),
-      20_000,
-      'bootstrap Firestore'
-    ).catch((err) => {
-      bootstrapPromise = null;
-      throw err;
-    });
-  }
-  return bootstrapPromise;
-}
-
 app.get('/health', (req, res) => {
   res.json({
     ok: true,
     service: 'controlcontratos-api',
-    database: FIRESTORE_DATABASE_ID,
-    bootstrapped,
+    storage: 'google-sheets',
+    configured: Boolean(SPREADSHEET_ID),
+    loaded: db.isLoaded(),
     sse: getClientStats(),
     ts: Date.now()
   });
@@ -93,11 +52,11 @@ app.get('/health', (req, res) => {
 
 app.use(async (req, res, next) => {
   try {
-    await ensureBootstrapped();
+    await db.ensureLoaded();
     next();
   } catch (err) {
-    console.error('[bootstrap] error:', err && err.stack ? err.stack : err);
-    res.status(503).json({ error: 'Servicio inicializando conexión con Firestore. Intenta nuevamente.' });
+    console.error('[sheets-db bootstrap error]:', err && err.stack ? err.stack : err);
+    res.status(503).json({ error: 'Error conectando con la base de datos. Intenta nuevamente.' });
   }
 });
 
@@ -121,5 +80,5 @@ app.use((err, req, res, _next) => {
 
 const PORT = Number(process.env.PORT) || 8080;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[controlcontratos-api] Escuchando en puerto ${PORT} (DB: ${FIRESTORE_DATABASE_ID})`);
+  console.log(`[controlcontratos-api] Escuchando en puerto ${PORT} (Google Sheets DB)`);
 });

@@ -26,8 +26,7 @@ const ALLOWED_EXTEND_DAYS = [1, 2, 3, 4];
 
 const DEFAULT_TEMP_PASSWORD = process.env.DEFAULT_ADVISOR_TEMP_PASSWORD || 'Claro2026*';
 
-const FIRESTORE_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'controlcontratos-db';
-const GCP_PROJECT_ID = process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || undefined;
+const SPREADSHEET_ID = process.env.SPREADSHEET_ID || '';
 
 const ALLOWED_ORIGINS = (
   process.env.CORS_ORIGINS ||
@@ -100,8 +99,7 @@ module.exports = {
   ZONES,
   ALLOWED_EXTEND_DAYS,
   DEFAULT_TEMP_PASSWORD,
-  FIRESTORE_DATABASE_ID,
-  GCP_PROJECT_ID,
+  SPREADSHEET_ID,
   ALLOWED_ORIGINS,
   TIMEZONE,
   getTodayIso,

@@ -401,7 +401,7 @@
       // CARGA DE DATOS + SINCRONIZACIÓN SSE EN VIVO
       // =========================================================
       let syncDebounce = null;
-      async function loadAllData(silent = false) {
+      async function loadAllData(silent = false, forceRefresh = false) {
         if (!api.getToken()) return;
         if (!silent) {
           state.loading = true;
@@ -409,7 +409,7 @@
         }
         try {
           const [cData, aData, audData] = await Promise.all([
-            api.request('/contracts'),
+            api.request(forceRefresh ? '/contracts?refresh=1' : '/contracts'),
             api.request('/advisors'),
             api.request('/audit')
           ]);
@@ -2000,11 +2000,11 @@
           contracts: { h: 'Gestión Total de Contratos', sub: 'Crea, edita, importa en lote, reasigna o exporta a Excel/CSV' },
           regularizations: { h: 'Regularizaciones y Desbloqueos', sub: 'Autoriza fechas, reinicia límites 2/2 o cierra pendientes' },
           advisors: { h: 'Asesores y Accesos', sub: 'Administra usuarios de la app web PWA y sus zonas' },
-          audit: { h: 'Auditoría de Movimientos', sub: 'Trazabilidad completa sincronizada con Firestore' }
+          audit: { h: 'Auditoría de Movimientos', sub: 'Trazabilidad completa sincronizada en vivo' }
         };
 
         const activeTabHtml = state.loading
-          ? '<div class="t-card rounded-2xl p-10 text-center text-xs t-muted">Sincronizando datos con Firestore...</div>'
+          ? '<div class="t-card rounded-2xl p-10 text-center text-xs t-muted">Sincronizando datos en vivo...</div>'
           : state.tab === 'dashboard' ? buildDashboardTab()
           : state.tab === 'contracts' ? buildContractsTab()
           : state.tab === 'regularizations' ? buildRegularizationsTab()
@@ -2164,10 +2164,10 @@
         document.getElementById('btnSidePass')?.addEventListener('click', () => { SoundFX.tap(); openChangePasswordModal(); });
         document.getElementById('btnSideLogout')?.addEventListener('click', () => { SoundFX.tap(); handleLogout(''); });
         document.getElementById('btnMobLogout')?.addEventListener('click', () => { SoundFX.tap(); handleLogout(''); });
-        document.getElementById('btnSyncNow')?.addEventListener('click', () => {
+        document.getElementById('btnSyncNow')?.addEventListener('click', async () => {
           SoundFX.tap();
-          loadAllData(false);
-          showSnackbar('Sincronizado con Firestore', 'primary');
+          await loadAllData(false, true);
+          showSnackbar('Sincronizado con Google Sheets', 'primary');
         });
 
         if (state.tab === 'dashboard') {

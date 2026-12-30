@@ -2,36 +2,17 @@
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { collections, getJwtSecret } = require('./db');
+const db = require('./db');
 const { sanitizeUser } = require('./config');
 
 const BCRYPT_ROUNDS = 10;
 const ACCESS_TOKEN_TTL = '12h';
 const SSE_TICKET_TTL = '60s';
 
-// Caché corta (10 s) del estado activo del usuario para reducir lecturas repetitivas en Firestore
-// sin dejar de expulsar casi de inmediato a un asesor suspendido.
-const userStatusCache = new Map();
-const USER_CACHE_TTL_MS = 10_000;
-
-function invalidateUserCache(userId) {
-  if (userId) userStatusCache.delete(userId);
-}
-
 async function getActiveUserById(userId) {
-  const now = Date.now();
-  const cached = userStatusCache.get(userId);
-  if (cached && cached.expiresAt > now) {
-    return cached.user;
-  }
-  const snap = await collections.users.doc(userId).get();
-  if (!snap.exists) {
-    userStatusCache.delete(userId);
-    return null;
-  }
-  const user = sanitizeUser(snap.data());
-  userStatusCache.set(userId, { user, expiresAt: now + USER_CACHE_TTL_MS });
-  return user;
+  await db.ensureLoaded();
+  const user = db.getUserById(userId);
+  return user ? sanitizeUser(user) : null;
 }
 
 async function hashPassword(plain) {
@@ -44,7 +25,7 @@ async function verifyPassword(plain, hash) {
 }
 
 async function signAccessToken(user) {
-  const secret = await getJwtSecret();
+  const secret = await db.getJwtSecret();
   return jwt.sign(
     {
       sub: user.id,
@@ -58,7 +39,7 @@ async function signAccessToken(user) {
 }
 
 async function signSseTicket(user) {
-  const secret = await getJwtSecret();
+  const secret = await db.getJwtSecret();
   return jwt.sign(
     {
       sub: user.id,
@@ -72,7 +53,7 @@ async function signSseTicket(user) {
 }
 
 async function verifyToken(token, expectedPurpose = 'access') {
-  const secret = await getJwtSecret();
+  const secret = await db.getJwtSecret();
   const payload = jwt.verify(token, secret);
   if (payload.purpose !== expectedPurpose) {
     throw new Error('Tipo de token inválido');
@@ -111,7 +92,7 @@ function requireRole(role) {
   };
 }
 
-// Limitador sencillo de intentos de login por IP (máx. 25 intentos / 15 min)
+// Limitador de intentos de login por IP (máx. 25 intentos / 15 min)
 const loginAttempts = new Map();
 function loginRateLimit(req, res, next) {
   const ip = (req.headers['x-forwarded-for'] || req.ip || 'unknown').toString().split(',')[0].trim();
@@ -146,7 +127,6 @@ module.exports = {
   signSseTicket,
   verifyToken,
   getActiveUserById,
-  invalidateUserCache,
   requireAuth,
   requireRole,
   loginRateLimit
