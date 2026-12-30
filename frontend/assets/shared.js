@@ -103,6 +103,11 @@
       undo() {
         tone(620, 0.00, 0.09, 'triangle', 0.06, 480);
         tone(480, 0.07, 0.14, 'sine', 0.065, 560);
+      },
+      notify() {
+        tone(880.00, 0.00, 0.14, 'sine', 0.09);
+        tone(1174.66, 0.11, 0.24, 'triangle', 0.095);
+        tone(1318.51, 0.22, 0.28, 'sine', 0.065);
       }
     };
   })();
@@ -358,6 +363,150 @@
     }
   }
 
+  // =========================================================
+  // 5. MOTOR DE NOTIFICACIONES (ANDROID NATIVO + WEB/PWA)
+  // =========================================================
+  const AppNotify = (() => {
+    const PREF_KEY = 'cc_notif_enabled';
+
+    function isNativeAndroid() {
+      return Boolean(global.AndroidApp && typeof global.AndroidApp.notify === 'function');
+    }
+
+    function isEnabledPref() {
+      try {
+        return localStorage.getItem(PREF_KEY) !== 'off';
+      } catch (_) {
+        return true;
+      }
+    }
+
+    function setEnabledPref(val) {
+      try {
+        localStorage.setItem(PREF_KEY, val ? 'on' : 'off');
+      } catch (_) {}
+      if (isNativeAndroid() && typeof global.AndroidApp.setNotificationsEnabled === 'function') {
+        try { global.AndroidApp.setNotificationsEnabled(Boolean(val)); } catch (_) {}
+      }
+    }
+
+    function getPermission() {
+      if (isNativeAndroid() && typeof global.AndroidApp.getNotificationPermissionState === 'function') {
+        try {
+          return String(global.AndroidApp.getNotificationPermissionState() || 'granted');
+        } catch (_) {
+          return 'granted';
+        }
+      }
+      if (typeof Notification === 'undefined') return 'unsupported';
+      return Notification.permission; // 'granted' | 'default' | 'denied'
+    }
+
+    async function requestPermission() {
+      if (isNativeAndroid() && typeof global.AndroidApp.requestNotificationPermission === 'function') {
+        try {
+          global.AndroidApp.requestNotificationPermission();
+        } catch (_) {}
+        return getPermission();
+      }
+      if (typeof Notification === 'undefined') return 'unsupported';
+      if (Notification.permission === 'granted') return 'granted';
+      try {
+        return await Notification.requestPermission();
+      } catch (_) {
+        return Notification.permission;
+      }
+    }
+
+    function vibrate(pattern = [140, 70, 140]) {
+      try {
+        if (navigator && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(pattern);
+        }
+      } catch (_) {}
+    }
+
+    function sendSystem({ id, title, body, tab = 'contracts', tag = '' }) {
+      if (!isEnabledPref()) return false;
+      const safeTitle = String(title || 'Contratos Claro');
+      const safeBody = String(body || '');
+      const safeTab = tab === 'regularization' ? 'regularization' : 'contracts';
+      const safeTag = String(tag || id || Date.now());
+
+      if (isNativeAndroid()) {
+        try {
+          global.AndroidApp.notify(safeTag, safeTitle, safeBody, safeTab);
+          return true;
+        } catch (_) {}
+      }
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const opts = {
+          body: safeBody,
+          icon: './assets/icon-192.png',
+          badge: './assets/icon-192.png',
+          tag: safeTag,
+          renotify: true,
+          vibrate: [160, 80, 160],
+          data: { tab: safeTab, url: `./index.html?tab=${safeTab}` }
+        };
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.ready
+            .then((reg) => {
+              if (reg && typeof reg.showNotification === 'function') {
+                return reg.showNotification(safeTitle, opts);
+              }
+              new Notification(safeTitle, opts);
+            })
+            .catch(() => {
+              try { new Notification(safeTitle, opts); } catch (_) {}
+            });
+        } else {
+          try { new Notification(safeTitle, opts); } catch (_) {}
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function syncNativeSession(apiBase, token, userId) {
+      if (isNativeAndroid() && typeof global.AndroidApp.syncSession === 'function') {
+        try {
+          global.AndroidApp.syncSession(String(apiBase || ''), String(token || ''), String(userId || ''));
+        } catch (_) {}
+      }
+    }
+
+    function clearNativeSession() {
+      if (isNativeAndroid() && typeof global.AndroidApp.clearSession === 'function') {
+        try {
+          global.AndroidApp.clearSession();
+        } catch (_) {}
+      }
+    }
+
+    function syncNativeKnownContracts(mapObj) {
+      if (isNativeAndroid() && typeof global.AndroidApp.syncKnownContracts === 'function') {
+        try {
+          global.AndroidApp.syncKnownContracts(JSON.stringify(mapObj || {}));
+        } catch (_) {}
+      }
+    }
+
+    return {
+      isNativeAndroid,
+      isEnabledPref,
+      setEnabledPref,
+      getPermission,
+      requestPermission,
+      vibrate,
+      sendSystem,
+      syncNativeSession,
+      clearNativeSession,
+      syncNativeKnownContracts
+    };
+  })();
+
   global.CCShared = {
     MAX_EXTENSIONS,
     NOT_DELIVERED_REASONS,
@@ -366,6 +515,7 @@
     EXTEND_OPTIONS,
     renderAppLogo,
     SoundFX,
+    AppNotify,
     getTodayIso,
     isIsoDate,
     isoToDate,

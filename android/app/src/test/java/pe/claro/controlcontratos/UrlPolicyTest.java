@@ -34,4 +34,14 @@ public class UrlPolicyTest {
         assertFalse(UrlPolicy.isSafeExternalUrl("javascript:alert(1)"));
         assertFalse(UrlPolicy.isSafeExternalUrl("file:///sdcard/test"));
     }
+
+    @Test
+    public void validatesAllowedApiUrl() {
+        assertTrue(UrlPolicy.isAllowedApiUrl("https://controlcontratos-api-809320098573.us-west2.run.app"));
+        assertTrue(UrlPolicy.isAllowedApiUrl("https://controlcontratos-api-809320098573.us-west2.run.app/contracts"));
+        assertFalse(UrlPolicy.isAllowedApiUrl("http://controlcontratos-api-809320098573.us-west2.run.app"));
+        assertFalse(UrlPolicy.isAllowedApiUrl("https://evil.example.com/contracts"));
+        assertFalse(UrlPolicy.isAllowedApiUrl(""));
+        assertFalse(UrlPolicy.isAllowedApiUrl(null));
+    }
 }

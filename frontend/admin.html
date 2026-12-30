@@ -446,6 +446,15 @@
               if (state.audit.length > 100) state.audit.pop();
             }
           }
+          if (payload && payload.actorRole === 'advisor' && payload.contract) {
+            if (payload.action === 'advisor_not_delivered') {
+              SoundFX.notify();
+              showSnackbar(`Nueva regularización: ${payload.contract.id} · ${payload.contract.clientName}`, 'dark');
+            } else if (payload.action === 'advisor_delivered') {
+              SoundFX.accept();
+              showSnackbar(`Entregado: ${payload.contract.id} · ${payload.contract.clientName}`, 'primary');
+            }
+          }
           scheduleRefresh();
         },
         onForceLogout(reason) {
@@ -453,8 +462,11 @@
         },
         onStatusChange(st) {
           state.syncStatus = st;
+          const html = buildLiveBadgeInner();
           const el = document.getElementById('adminLiveBadge');
-          if (el) el.innerHTML = buildLiveBadgeInner();
+          if (el) el.innerHTML = html;
+          const mobEl = document.getElementById('adminLiveBadgeMob');
+          if (mobEl) mobEl.innerHTML = html;
         }
       });
 
@@ -474,9 +486,9 @@
 
       function buildLiveBadgeInner() {
         if (state.syncStatus === 'live') {
-          return `<span class="w-2 h-2 rounded-full bg-emerald-500 live-dot"></span><span class="t-muted">En vivo</span>`;
+          return `<span class="w-2 h-2 rounded-full bg-emerald-500 live-dot shrink-0"></span><span class="t-ink font-semibold">Base en vivo</span><span class="t-brand font-bold">· Cloud Run</span>`;
         }
-        return `<span class="w-2 h-2 rounded-full bg-amber-500 live-dot"></span><span class="t-muted">Sincr.</span>`;
+        return `<span class="w-2 h-2 rounded-full bg-amber-500 live-dot shrink-0"></span><span class="t-muted">Sincronizando · Cloud Run</span>`;
       }
 
       // =========================================================
@@ -1227,7 +1239,7 @@
           name: '',
           dni: '',
           zone: ZONES[0],
-          supervisor: state.adminUser?.name || 'Ana Rojas',
+          supervisor: '',
           phone: '',
           active: true
         };
@@ -1295,7 +1307,7 @@
               dni: body.querySelector('#aDni').value.trim(),
               zone: body.querySelector('#aZone').value,
               phone: body.querySelector('#aPhone').value.trim(),
-              supervisor: a.supervisor || state.adminUser?.name || 'Ana Rojas',
+              supervisor: '',
               active: a.active
             };
 
@@ -2055,6 +2067,7 @@
                   <div class="min-w-0">
                     <h1 class="text-sm sm:text-base font-bold t-ink truncate">${titles[state.tab].h}</h1>
                     <p class="text-xs t-muted truncate hidden sm:block">${titles[state.tab].sub}</p>
+                    <div id="adminLiveBadgeMob" class="lg:hidden inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5">${buildLiveBadgeInner()}</div>
                   </div>
                 </div>
 

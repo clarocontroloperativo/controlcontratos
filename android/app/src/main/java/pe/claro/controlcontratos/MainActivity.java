@@ -1,8 +1,11 @@
 package pe.claro.controlcontratos;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -34,6 +37,8 @@ public class MainActivity extends Activity {
     private static final int COLOR_BRAND_RED = Color.parseColor("#DB281D");
     private static final int COLOR_DARK_SURFACE = Color.parseColor("#141418");
     private static final int COLOR_LIGHT_NAV = Color.parseColor("#FFFFFF");
+    private static final int REQ_NOTIF_PERMISSION = 9101;
+    private static final String KEY_NOTIF_ASKED = "notif_permission_asked";
 
     private View rootContainer;
     private WebView webView;
@@ -43,12 +48,17 @@ public class MainActivity extends Activity {
     private ProgressBar topProgress;
 
     private boolean mainFrameError = false;
+    private boolean pageLoaded = false;
     private long lastBackPressAt = 0L;
+    private String pendingTargetTab = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        NotificationHelper.ensureChannel(this);
+        extractTargetTab(getIntent());
 
         rootContainer = findViewById(R.id.rootContainer);
         webView = findViewById(R.id.webView);
@@ -67,9 +77,41 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
             splashOverlay.setVisibility(View.GONE);
+            pageLoaded = true;
+            dispatchPendingTargetTab();
         } else {
             loadAppUrl();
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        extractTargetTab(intent);
+        dispatchPendingTargetTab();
+    }
+
+    private void extractTargetTab(Intent intent) {
+        if (intent == null) return;
+        String tab = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB);
+        if ("contracts".equals(tab) || "regularization".equals(tab)) {
+            pendingTargetTab = tab;
+        }
+    }
+
+    private void dispatchPendingTargetTab() {
+        if (!pageLoaded || webView == null || pendingTargetTab == null) return;
+        final String tab = pendingTargetTab;
+        pendingTargetTab = null;
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__ccOpenTab && window.__ccOpenTab('" + tab + "');",
+                        null
+                );
+            }
+        });
     }
 
     private void setupWindowInsets() {
@@ -104,8 +146,6 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController ctrl = window.getInsetsController();
             if (ctrl != null) {
-                // Status bar siempre tiene fondo oscuro/rojo -> iconos claros (0)
-                // Nav bar claro en modo claro -> iconos oscuros; oscuro en modo oscuro -> iconos claros
                 int appearance = isDark ? 0 : WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 ctrl.setSystemBarsAppearance(
                         appearance,
@@ -180,10 +220,12 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (!mainFrameError) {
+                    pageLoaded = true;
                     offlineView.setVisibility(View.GONE);
                     webView.setVisibility(View.VISIBLE);
                     hideSplashSmoothly();
                     injectThemeSyncObserver();
+                    dispatchPendingTargetTab();
                 }
             }
 
@@ -192,6 +234,7 @@ public class MainActivity extends Activity {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
                     mainFrameError = true;
+                    pageLoaded = false;
                     String desc = error != null && error.getDescription() != null
                             ? error.getDescription().toString()
                             : "No se pudo conectar con el servidor.";
@@ -220,9 +263,14 @@ public class MainActivity extends Activity {
             return;
         }
         mainFrameError = false;
+        pageLoaded = false;
         offlineView.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
-        webView.loadUrl(UrlPolicy.APP_HOME_URL);
+        String url = UrlPolicy.APP_HOME_URL;
+        if ("regularization".equals(pendingTargetTab)) {
+            url = UrlPolicy.APP_HOME_URL + "?tab=regularization";
+        }
+        webView.loadUrl(url);
     }
 
     private void hideSplashSmoothly() {
@@ -257,13 +305,31 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIF_PERMISSION) {
+            boolean granted = grantResults != null
+                    && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                NotificationHelper.ensureChannel(this);
+            }
+            if (webView != null && pageLoaded) {
+                webView.evaluateJavascript(
+                        "window.__ccNativeNotifPermission && window.__ccNativeNotifPermission(" + granted + ");",
+                        null
+                );
+            }
+        }
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (offlineView.getVisibility() == View.VISIBLE) {
             finish();
             return;
         }
-        // Si hay una hoja inferior o diálogo abierto en la web, lo cerramos sin salir de la app
         String closeUiJs = "(function(){"
                 + "var sb = document.getElementById('sheetBackdrop');"
                 + "if(sb && !sb.classList.contains('hidden')){"
@@ -299,6 +365,9 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+            if (pageLoaded) {
+                webView.evaluateJavascript("window.__ccOnAppResume && window.__ccOnAppResume();", null);
+            }
         }
     }
 
@@ -326,10 +395,84 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private SharedPreferences syncPrefs() {
+        return getSharedPreferences(ContractSyncJobService.PREFS_NAME, MODE_PRIVATE);
+    }
+
     private class NativeBridge {
         @JavascriptInterface
         public void setNativeTheme(boolean isDark) {
             runOnUiThread(() -> applySystemBarsTheme(isDark));
+        }
+
+        @JavascriptInterface
+        public void notify(String tag, String title, String body, String tab) {
+            runOnUiThread(() -> NotificationHelper.showNotification(MainActivity.this, tag, title, body, tab));
+        }
+
+        @JavascriptInterface
+        public String getNotificationPermissionState() {
+            if (NotificationHelper.hasPermission(MainActivity.this)) {
+                return "granted";
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                boolean asked = syncPrefs().getBoolean(KEY_NOTIF_ASKED, false);
+                if (!asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    return "prompt";
+                }
+                return "denied";
+            }
+            return "granted";
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && !NotificationHelper.hasPermission(MainActivity.this)) {
+                runOnUiThread(() -> {
+                    syncPrefs().edit().putBoolean(KEY_NOTIF_ASKED, true).apply();
+                    requestPermissions(
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_NOTIF_PERMISSION
+                    );
+                });
+            }
+        }
+
+        @JavascriptInterface
+        public void setNotificationsEnabled(boolean enabled) {
+            syncPrefs().edit().putBoolean(ContractSyncJobService.KEY_ENABLED, enabled).apply();
+        }
+
+        @JavascriptInterface
+        public void syncSession(String apiBase, String token, String userId) {
+            if (token == null || token.trim().isEmpty() || !UrlPolicy.isAllowedApiUrl(apiBase)) {
+                return;
+            }
+            syncPrefs().edit()
+                    .putString(ContractSyncJobService.KEY_API_BASE, apiBase.trim())
+                    .putString(ContractSyncJobService.KEY_TOKEN, token.trim())
+                    .putString(ContractSyncJobService.KEY_USER_ID, userId == null ? "" : userId.trim())
+                    .apply();
+            ContractSyncJobService.schedule(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void clearSession() {
+            syncPrefs().edit()
+                    .remove(ContractSyncJobService.KEY_TOKEN)
+                    .remove(ContractSyncJobService.KEY_USER_ID)
+                    .remove(ContractSyncJobService.KEY_KNOWN_JSON)
+                    .apply();
+            ContractSyncJobService.cancel(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void syncKnownContracts(String knownJson) {
+            if (knownJson == null) return;
+            syncPrefs().edit()
+                    .putString(ContractSyncJobService.KEY_KNOWN_JSON, knownJson)
+                    .apply();
         }
     }
 }

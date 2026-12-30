@@ -1,4 +1,4 @@
-const CACHE_NAME = 'contratos-claro-shell-v2';
+const CACHE_NAME = 'contratos-claro-shell-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -43,5 +43,24 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(req))
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const tab = data.tab === 'regularization' ? 'regularization' : 'contracts';
+  const targetUrl = new URL(`./index.html?tab=${tab}`, self.location.href).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url.includes('index.html') || client.url.endsWith('/controlcontratos/')) {
+          client.postMessage({ type: 'OPEN_TAB', tab });
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    })
   );
 });

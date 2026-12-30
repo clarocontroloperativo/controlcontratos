@@ -95,7 +95,7 @@ router.post('/:id/deliver', requireAuth, requireRole('advisor'), async (req, res
       return { updated: next, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [req.user.id]);
+    broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_delivered' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
     console.error('[POST /contracts/:id/deliver] error:', err);
@@ -144,7 +144,7 @@ router.post('/:id/not-delivered', requireAuth, requireRole('advisor'), async (re
       return { updated: next, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [req.user.id]);
+    broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_not_delivered' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
     console.error('[POST /contracts/:id/not-delivered] error:', err);
@@ -196,7 +196,7 @@ router.post('/:id/extend', requireAuth, requireRole('advisor'), async (req, res)
       return { updated: next, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [req.user.id]);
+    broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_extended' }, [req.user.id]);
     return res.json({ contract: updated });
   } catch (err) {
     console.error('[POST /contracts/:id/extend] error:', err);
@@ -260,7 +260,7 @@ router.post('/:id/undo', requireAuth, requireRole('advisor'), async (req, res) =
       return { updated: next, audit: aud, label: lbl };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [req.user.id]);
+    broadcast('contract_updated', { contract: updated, audit, actorRole: 'advisor', action: 'advisor_undo' }, [req.user.id]);
     return res.json({ contract: updated, label });
   } catch (err) {
     console.error('[POST /contracts/:id/undo] error:', err);
@@ -354,7 +354,12 @@ router.post('/', requireAuth, requireRole('super'), async (req, res) => {
       return { contract: doc, audit: aud };
     });
 
-    broadcast('contract_created', { contract, audit }, [contract.advisorId]);
+    broadcast('contract_created', {
+      contract,
+      audit,
+      actorRole: 'super',
+      action: customId ? 'super_restored' : 'super_created'
+    }, [contract.advisorId]);
     return res.status(201).json({ contract });
   } catch (err) {
     console.error('[POST /contracts] error:', err);
@@ -425,7 +430,7 @@ router.post('/bulk', requireAuth, requireRole('super'), async (req, res) => {
       return { created: added, affectedAdvisors: Array.from(affected), audit: aud };
     });
 
-    broadcast('contracts_bulk', { count: created.length, audit }, affectedAdvisors);
+    broadcast('contracts_bulk', { count: created.length, audit, actorRole: 'super', action: 'super_bulk_created' }, affectedAdvisors);
     return res.status(201).json({ contracts: created, createdIds: created.map((c) => c.id) });
   } catch (err) {
     if (err.message === 'EMPTY_BULK') {
@@ -461,7 +466,7 @@ router.post('/bulk-delete', requireAuth, requireRole('super'), async (req, res) 
       return { count: removed, affectedAdvisors: Array.from(affected), audit: aud };
     });
 
-    broadcast('contracts_bulk', { count, audit }, affectedAdvisors);
+    broadcast('contracts_bulk', { count, audit, actorRole: 'super', action: 'super_bulk_deleted' }, affectedAdvisors);
     return res.json({ deletedCount: count });
   } catch (err) {
     console.error('[POST /contracts/bulk-delete] error:', err);
@@ -507,7 +512,13 @@ router.post('/reassign', requireAuth, requireRole('super'), async (req, res) => 
       return { previousAssignments: prevList, affectedAdvisors: Array.from(affected), audit: aud };
     });
 
-    broadcast('contracts_reassigned', { count: previousAssignments.length, audit }, affectedAdvisors);
+    broadcast('contracts_reassigned', {
+      count: previousAssignments.length,
+      targetAdvisorId: advisorId,
+      audit,
+      actorRole: 'super',
+      action: 'super_reassigned'
+    }, affectedAdvisors);
     return res.json({ updatedCount: previousAssignments.length, previousAssignments });
   } catch (err) {
     if (err.message === 'NONE_FOUND') return res.status(404).json({ error: 'No se encontraron contratos válidos.' });
@@ -545,7 +556,12 @@ router.post('/restore-assignments', requireAuth, requireRole('super'), async (re
       return { affectedAdvisors: Array.from(affected), audit: aud };
     });
 
-    broadcast('contracts_reassigned', { count: assignments.length, audit }, affectedAdvisors);
+    broadcast('contracts_reassigned', {
+      count: assignments.length,
+      audit,
+      actorRole: 'super',
+      action: 'super_restored_assignments'
+    }, affectedAdvisors);
     return res.json({ ok: true });
   } catch (err) {
     console.error('[POST /contracts/restore-assignments] error:', err);
@@ -585,7 +601,14 @@ router.put('/:id', requireAuth, requireRole('super'), async (req, res) => {
       return { updated: next, previous: prev, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [previous.advisorId, updated.advisorId]);
+    broadcast('contract_updated', {
+      contract: updated,
+      audit,
+      previousStatus: previous.status,
+      previousAdvisorId: previous.advisorId,
+      actorRole: 'super',
+      action: req.body?.isUndo ? 'super_undo' : 'super_updated'
+    }, [previous.advisorId, updated.advisorId]);
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[PUT /contracts/:id] error:', err);
@@ -611,7 +634,7 @@ router.delete('/:id', requireAuth, requireRole('super'), async (req, res) => {
       return { deleted: del, audit: aud };
     });
 
-    broadcast('contract_deleted', { contractId: deleted.id, audit }, [deleted.advisorId]);
+    broadcast('contract_deleted', { contractId: deleted.id, audit, actorRole: 'super', action: 'super_deleted' }, [deleted.advisorId]);
     return res.json({ deleted });
   } catch (err) {
     console.error('[DELETE /contracts/:id] error:', err);
@@ -651,7 +674,13 @@ router.post('/:id/authorize-date', requireAuth, requireRole('super'), async (req
       return { updated: next, previous: prev, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [previous.advisorId]);
+    broadcast('contract_updated', {
+      contract: updated,
+      audit,
+      previousStatus: previous.status,
+      actorRole: 'super',
+      action: 'super_authorized_date'
+    }, [previous.advisorId]);
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[POST /contracts/:id/authorize-date] error:', err);
@@ -693,7 +722,13 @@ router.post('/:id/force-deliver', requireAuth, requireRole('super'), async (req,
       return { updated: next, previous: prev, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [previous.advisorId]);
+    broadcast('contract_updated', {
+      contract: updated,
+      audit,
+      previousStatus: previous.status,
+      actorRole: 'super',
+      action: 'super_force_delivered'
+    }, [previous.advisorId]);
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[POST /contracts/:id/force-deliver] error:', err);
@@ -730,7 +765,13 @@ router.post('/:id/return-pending', requireAuth, requireRole('super'), async (req
       return { updated: next, previous: prev, audit: aud };
     });
 
-    broadcast('contract_updated', { contract: updated, audit }, [previous.advisorId]);
+    broadcast('contract_updated', {
+      contract: updated,
+      audit,
+      previousStatus: previous.status,
+      actorRole: 'super',
+      action: 'super_returned_pending'
+    }, [previous.advisorId]);
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[POST /contracts/:id/return-pending] error:', err);

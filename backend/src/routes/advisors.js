@@ -25,7 +25,7 @@ router.post('/', async (req, res) => {
     const dni = String(req.body?.dni || '').trim();
     const zone = ZONES.includes(req.body?.zone) ? req.body.zone : ZONES[0];
     const phone = String(req.body?.phone || '').trim();
-    const supervisor = String(req.body?.supervisor || req.user.name || 'Ana Rojas').trim();
+    const supervisor = String(req.body?.supervisor || '').trim();
 
     if (!name || !username || !dni) {
       return res.status(400).json({ error: 'Nombre, usuario y DNI son obligatorios.' });
