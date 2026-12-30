@@ -21,36 +21,10 @@
   ];
 
   // =========================================================
-  // 1. LOGOTIPO CORPORATIVO BLANCO Y ROJO (SVG)
+  // 1. LOGOTIPO OFICIAL CONTRATOS CLARO
   // =========================================================
-  function renderAppLogo(size = 44, uid = 'logo') {
-    return `
-      <svg width="${size}" height="${size}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Logo ControlContratos" class="shrink-0">
-        <defs>
-          <linearGradient id="${uid}_bg" x1="6" y1="4" x2="74" y2="76" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#EF4444"/>
-            <stop offset="52%" stop-color="#DC2626"/>
-            <stop offset="100%" stop-color="#991B1B"/>
-          </linearGradient>
-          <linearGradient id="${uid}_gloss" x1="40" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        <rect x="4" y="4" width="72" height="72" rx="20" fill="url(#${uid}_bg)"/>
-        <rect x="5" y="5" width="70" height="35" rx="19" fill="url(#${uid}_gloss)"/>
-        <rect x="4.75" y="4.75" width="70.5" height="70.5" rx="19.25" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="1.5"/>
-        <path d="M21 18C21 15.7909 22.7909 14 25 14H44L55.5 25.5V56C55.5 58.2091 53.7091 60 51.5 60H25C22.7909 60 21 58.2091 21 56V18Z" fill="#FFFFFF"/>
-        <path d="M44 14L55.5 25.5H47C45.3431 25.5 44 24.1569 44 22.5V14Z" fill="#FCA5A5"/>
-        <rect x="27" y="29" width="19" height="3.2" rx="1.6" fill="#DC2626"/>
-        <rect x="27" y="36.5" width="21" height="2.6" rx="1.3" fill="#F87171" fill-opacity="0.75"/>
-        <rect x="27" y="43" width="15" height="2.6" rx="1.3" fill="#FCA5A5"/>
-        <path d="M27 52.5C29.5 49.5 31.5 54 34 51.5C36 49.5 37.5 52.5 40 51" stroke="#B91C1C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="56" cy="55" r="15" fill="#FFFFFF" stroke="#B91C1C" stroke-width="2.6"/>
-        <circle cx="56" cy="55" r="11.5" fill="#DC2626"/>
-        <path d="M50.5 55.2L54.2 58.9L61.8 51.2" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    `;
+  function renderAppLogo(size = 44) {
+    return `<img src="./assets/logo.png" width="${size}" height="${size}" alt="Logo Contratos Claro" class="shrink-0 rounded-full object-contain select-none" style="width:${size}px;height:${size}px;filter:drop-shadow(0 4px 10px rgba(219,40,29,0.22));" />`;
   }
 
   // =========================================================

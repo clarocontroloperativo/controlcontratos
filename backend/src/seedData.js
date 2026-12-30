@@ -21,8 +21,8 @@ async function buildSeedDocuments() {
   const users = [
     {
       id: 'SUPER-001',
-      username: 'superadmin',
-      name: 'Ana Rojas',
+      username: 'andresarche',
+      name: 'Andres Arche',
       dni: '40001122',
       role: 'super',
       zone: 'Lima Centro',

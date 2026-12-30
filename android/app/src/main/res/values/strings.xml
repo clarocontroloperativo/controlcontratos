@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ControlContratos</string>
+    <string name="app_name">Contratos Claro</string>
     <string name="loading_subtitle">Sincronizando tus contratos en vivo...</string>
     <string name="offline_title">Sin conexión a internet</string>
     <string name="offline_message">Verifica tus datos móviles o Wi-Fi y vuelve a intentar.</string>

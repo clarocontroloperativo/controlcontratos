@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#dc2626" />
+  <meta name="theme-color" content="#db281d" />
   <meta name="color-scheme" content="light dark" />
-  <title>ControlContratos — Panel Super Usuario</title>
-  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <title>Contratos Claro — Panel Super Usuario</title>
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="stylesheet" href="./assets/tailwind.css" />
   <style>
     * { box-sizing: border-box; }
@@ -659,7 +659,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `ControlContratos_${today}.csv`;
+        a.download = `ContratosClaro_${today}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1413,7 +1413,7 @@
                 ${renderAppLogo(64, 'loginLogo')}
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, var(--brand), var(--brand-2));">SUPER USUARIO</span>
                 <div>
-                  <h1 class="text-lg font-bold t-ink">ControlContratos Admin</h1>
+                  <h1 class="text-lg font-bold t-ink">Contratos Claro Admin</h1>
                   <p class="text-xs t-muted mt-0.5">Panel de Control Operativo en vivo</p>
                 </div>
               </div>
@@ -1427,7 +1427,7 @@
               <form id="superLoginForm" class="space-y-3.5 text-xs">
                 <div>
                   <label for="suUser" class="block font-bold t-muted mb-1">Usuario administrador</label>
-                  <input id="suUser" type="text" autocomplete="username" placeholder="Ej. superadmin" required class="t-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
+                  <input id="suUser" type="text" autocomplete="username" placeholder="Ej. andresarche" required class="t-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
                 </div>
                 <div>
                   <label for="suPass" class="block font-bold t-muted mb-1">Contraseña</label>
@@ -2018,7 +2018,7 @@
                 <div class="flex items-center gap-2.5">
                   ${renderAppLogo(40, 'sideLogo')}
                   <div class="min-w-0">
-                    <div class="text-sm font-bold t-ink leading-tight truncate">ControlContratos</div>
+                    <div class="text-sm font-bold t-ink leading-tight truncate">Contratos Claro</div>
                     <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-white font-bold" style="background-color: var(--brand); font-size: 10px;">SUPER USUARIO</span>
                   </div>
                 </div>
@@ -2039,7 +2039,7 @@
               <div class="space-y-2.5 pt-4 border-t" style="border-color: var(--line);">
                 <div class="p-3 rounded-xl t-surface-soft border text-xs" style="border-color: var(--line-strong);">
                   <div class="font-bold t-ink">${escapeHtml(state.adminUser?.name || 'Super Usuario')}</div>
-                  <div class="t-brand font-mono">@${escapeHtml(state.adminUser?.username || 'superadmin')}</div>
+                  <div class="t-brand font-mono">@${escapeHtml(state.adminUser?.username || 'andresarche')}</div>
                   <div id="adminLiveBadge" class="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold">${buildLiveBadgeInner()}</div>
                 </div>
                 <a href="./index.html" target="_blank" rel="noopener" class="keycap-mini-idle w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1">📱 Abrir App Asesor</a>

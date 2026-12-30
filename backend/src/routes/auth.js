@@ -14,6 +14,8 @@ const { sanitizeUser } = require('../config');
 
 const router = express.Router();
 
+let lastLoginRefreshMs = 0;
+
 // POST /auth/login
 router.post('/login', loginRateLimit, async (req, res) => {
   try {
@@ -25,13 +27,18 @@ router.post('/login', loginRateLimit, async (req, res) => {
       return res.status(400).json({ error: 'Ingresa tu usuario y contraseña.' });
     }
 
-    const userDoc = db.findUserByLogin(rawUser);
-    if (!userDoc) {
-      return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    let userDoc = db.findUserByLogin(rawUser);
+    let valid = userDoc ? await verifyPassword(password, userDoc.passwordHash) : false;
+
+    // Si no coincide en caché, recargamos una vez desde Google Sheets (máx. cada 10 s)
+    if ((!userDoc || !valid) && Date.now() - lastLoginRefreshMs > 10_000) {
+      lastLoginRefreshMs = Date.now();
+      await db.ensureLoaded(true);
+      userDoc = db.findUserByLogin(rawUser);
+      valid = userDoc ? await verifyPassword(password, userDoc.passwordHash) : false;
     }
 
-    const valid = await verifyPassword(password, userDoc.passwordHash);
-    if (!valid) {
+    if (!userDoc || !valid) {
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     }
 

@@ -1,21 +1,15 @@
 {
-  "name": "ControlContratos — Asesores",
-  "short_name": "Contratos",
+  "name": "Contratos Claro",
+  "short_name": "Contratos Claro",
   "description": "Control rápido de entrega y regularización de contratos en vivo",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f6f2f2",
-  "theme_color": "#dc2626",
+  "theme_color": "#db281d",
   "lang": "es-PE",
   "icons": [
-    {
-      "src": "./assets/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
     {
       "src": "./assets/icon-192.png",
       "sizes": "192x192",
@@ -26,7 +20,13 @@
       "src": "./assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

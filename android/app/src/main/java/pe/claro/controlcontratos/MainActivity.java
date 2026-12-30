@@ -31,7 +31,7 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
-    private static final int COLOR_BRAND_RED = Color.parseColor("#DC2626");
+    private static final int COLOR_BRAND_RED = Color.parseColor("#DB281D");
     private static final int COLOR_DARK_SURFACE = Color.parseColor("#141418");
     private static final int COLOR_LIGHT_NAV = Color.parseColor("#FFFFFF");
 

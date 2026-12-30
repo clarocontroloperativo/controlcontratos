@@ -1,4 +1,4 @@
-const CACHE_NAME = 'controlcontratos-shell-v1';
+const CACHE_NAME = 'contratos-claro-shell-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,8 @@ const SHELL_ASSETS = [
   './assets/tailwind.css',
   './assets/config.js',
   './assets/shared.js',
-  './assets/icon.svg'
+  './assets/logo.png',
+  './assets/icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,7 +33,6 @@ self.addEventListener('fetch', (event) => {
   // Nunca interceptar llamadas al backend en Cloud Run ni flujos SSE
   if (url.origin !== self.location.origin) return;
 
-  // Estrategia network-first con respaldo en caché para activos estáticos del mismo origen
   event.respondWith(
     fetch(req)
       .then((res) => {
