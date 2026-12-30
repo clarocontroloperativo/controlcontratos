@@ -864,7 +864,7 @@
           dispatchAdvisorNotification({
             kind: 'pending',
             title: 'Nuevo contrato por entregar',
-            body: `${c.clientName} (${c.id}) · ${c.plan} · Vence ${formatFriendlyDueDate(c.dueDate)}`,
+            body: `${c.clientName} · ${c.plan} · Vence ${formatFriendlyDueDate(c.dueDate)}`,
             contractId: c.id,
             tab: 'contracts'
           });
@@ -872,7 +872,7 @@
           dispatchAdvisorNotification({
             kind: 'pending',
             title: `${newPending.length} nuevos contratos por entregar`,
-            body: `Incluye ${newPending[0].clientName} (${newPending[0].id}) y ${newPending.length - 1} más.`,
+            body: `Incluye ${newPending[0].clientName} y ${newPending.length - 1} más.`,
             contractId: 'BULK_PENDING',
             tab: 'contracts'
           });
@@ -883,7 +883,7 @@
           dispatchAdvisorNotification({
             kind: 'regularization',
             title: 'Nueva regularización',
-            body: `${c.clientName} (${c.id}) · ${c.reason || 'Regularización pendiente'} · Compromiso ${formatShortDate(c.nextDate)}`,
+            body: `${c.clientName} · ${c.reason || 'Regularización pendiente'} · Compromiso ${formatShortDate(c.nextDate)}`,
             contractId: c.id,
             tab: 'regularization'
           });
@@ -891,7 +891,7 @@
           dispatchAdvisorNotification({
             kind: 'regularization',
             title: `${newReg.length} nuevas regularizaciones`,
-            body: `Incluye ${newReg[0].clientName} (${newReg[0].id}) y ${newReg.length - 1} más.`,
+            body: `Incluye ${newReg[0].clientName} y ${newReg.length - 1} más.`,
             contractId: 'BULK_REG',
             tab: 'regularization'
           });
@@ -902,7 +902,7 @@
           dispatchAdvisorNotification({
             kind: 'regularization',
             title: 'Regularización actualizada',
-            body: `${c.clientName} (${c.id}) · Nueva fecha compromiso: ${formatShortDate(c.nextDate)}`,
+            body: `${c.clientName} · Nueva fecha compromiso: ${formatShortDate(c.nextDate)}`,
             contractId: c.id,
             tab: 'regularization'
           });
@@ -1002,7 +1002,7 @@
                 dispatchAdvisorNotification({
                   kind: 'pending',
                   title: isNewForMe ? 'Nuevo contrato por entregar' : 'Contrato por entregar',
-                  body: `${c.clientName} (${c.id}) · ${c.plan} · Vence ${formatFriendlyDueDate(c.dueDate)}`,
+                  body: `${c.clientName} · ${c.plan} · Vence ${formatFriendlyDueDate(c.dueDate)}`,
                   contractId: c.id,
                   tab: 'contracts'
                 });
@@ -1010,7 +1010,7 @@
                 dispatchAdvisorNotification({
                   kind: 'regularization',
                   title: 'Nueva regularización',
-                  body: `${c.clientName} (${c.id}) · ${c.reason || 'Pendiente de regularización'} · Compromiso ${formatShortDate(c.nextDate)}`,
+                  body: `${c.clientName} · ${c.reason || 'Pendiente de regularización'} · Compromiso ${formatShortDate(c.nextDate)}`,
                   contractId: c.id,
                   tab: 'regularization'
                 });
@@ -1018,7 +1018,7 @@
                 dispatchAdvisorNotification({
                   kind: 'regularization',
                   title: 'Regularización actualizada',
-                  body: `${c.clientName} (${c.id}) · Nueva fecha compromiso: ${formatShortDate(c.nextDate)}`,
+                  body: `${c.clientName} · Nueva fecha compromiso: ${formatShortDate(c.nextDate)}`,
                   contractId: c.id,
                   tab: 'regularization'
                 });
@@ -1275,7 +1275,7 @@
           SoundFX.undo();
           state.animateCards = false;
           render();
-          showSnackbar(`${contractId}: ${data.label || 'acción deshecha'}`, 'undo');
+          showSnackbar(`${data.contract?.clientName || 'Contrato'}: ${data.label || 'acción deshecha'}`, 'undo');
         } catch (err) {
           SoundFX.error();
           showSnackbar(err.message || 'No se pudo deshacer', 'dark');
@@ -1454,6 +1454,7 @@
             state.contractsSubTab = 'pending';
             SoundFX.login();
             AppNotify.syncNativeSession(api.getApiBase(), data.token, data.user.id);
+            if (data.push) AppNotify.syncNativePushConfig(data.push);
             if (AppNotify.isNativeAndroid() && AppNotify.getPermission() === 'prompt') {
               AppNotify.requestPermission();
             }
@@ -1484,7 +1485,6 @@
         const filtered = sourceList.filter((c) => {
           if (!q) return true;
           return (
-            c.id.toLowerCase().includes(q) ||
             c.clientName.toLowerCase().includes(q) ||
             c.dni.toLowerCase().includes(q) ||
             c.plan.toLowerCase().includes(q)
@@ -1544,7 +1544,7 @@
               <svg class="w-3.5 h-3.5 t-brand opacity-70 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
               </svg>
-              <input id="searchInput" type="search" value="${escapeHtml(state.search)}" placeholder="Buscar contrato, cliente o DNI..." class="t-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
+              <input id="searchInput" type="search" value="${escapeHtml(state.search)}" placeholder="Buscar cliente, DNI o plan..." class="t-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
             </div>
 
             <div class="space-y-2">
@@ -1579,10 +1579,11 @@
               <div class="${isUrgent ? 'pl-1.5' : ''} space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <h2 class="text-xs font-bold t-ink truncate">${escapeHtml(c.clientName)}</h2>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <span class="font-mono text-xs font-bold t-brand">${escapeHtml(c.id)}</span>
-                    ${isUrgent ? `<span class="w-2 h-2 rounded-full" style="background-color: var(--brand);" title="Urgente"></span>` : ''}
-                  </div>
+                  ${isUrgent ? `
+                    <div class="flex items-center gap-1 shrink-0">
+                      <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white" style="background-color: var(--brand);">Urgente</span>
+                    </div>
+                  ` : ''}
                 </div>
 
                 <div class="flex items-center justify-between gap-2 text-xs t-muted">
@@ -1617,7 +1618,7 @@
             </div>
 
             <div class="flex items-center justify-between gap-2 text-xs t-muted">
-              <span class="truncate"><strong class="font-mono t-brand">${escapeHtml(c.id)}</strong> · ${escapeHtml(c.channel || 'Entregado')}</span>
+              <span class="truncate">${escapeHtml(c.channel || 'Entregado')} · DNI ${escapeHtml(c.dni)}</span>
               <button type="button" data-action="undo" data-id="${escapeHtml(c.id)}" class="btn-red-ghost py-1 px-2 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer" title="Deshacer entrega">
                 <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
                 <span>Deshacer</span>
@@ -1793,6 +1794,26 @@
                 </div>
               </div>
 
+              ${AppNotify.isBackgroundPushSupported() ? `
+                <div class="border-t pt-2.5 flex items-center justify-between gap-2" style="border-color: var(--line);">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold t-ink">Alertas con app cerrada</div>
+                    <div class="text-xs ${AppNotify.isBatteryOptimizationIgnored() ? 't-muted' : 't-brand font-semibold'} truncate">
+                      ${AppNotify.isBatteryOptimizationIgnored()
+                        ? 'Activas en segundo plano (sin restricciones)'
+                        : 'Permite 2º plano sin ahorro de batería'}
+                    </div>
+                  </div>
+                  ${AppNotify.isBatteryOptimizationIgnored() ? `
+                    <span class="px-2.5 py-1 rounded-lg text-xs font-bold t-surface-soft t-brand shrink-0">✓ Activo</span>
+                  ` : `
+                    <button id="btnAllowBgBattery" type="button" class="keycap-mini-active px-3 py-1 rounded-lg text-xs font-bold cursor-pointer shrink-0">
+                      Permitir 2º plano
+                    </button>
+                  `}
+                </div>
+              ` : ''}
+
               <div class="border-t pt-2.5 flex items-center justify-between gap-2" style="border-color: var(--line);">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
@@ -1848,6 +1869,10 @@
           render();
           showSnackbar(next ? 'Notificaciones activadas' : 'Notificaciones silenciadas', next ? 'primary' : 'dark');
         });
+        document.getElementById('btnAllowBgBattery')?.addEventListener('click', () => {
+          SoundFX.tap();
+          AppNotify.requestIgnoreBatteryOptimizations();
+        });
         document.getElementById('btnOpenAppUpdate')?.addEventListener('click', () => {
           SoundFX.tap();
           state.sheet = { type: 'app_update' };
@@ -1875,7 +1900,6 @@
         const filtered = myReg.filter((c) => {
           if (!q) return true;
           return (
-            c.id.toLowerCase().includes(q) ||
             c.clientName.toLowerCase().includes(q) ||
             c.dni.toLowerCase().includes(q) ||
             (c.reason || '').toLowerCase().includes(q)
@@ -1902,7 +1926,7 @@
               <svg class="w-3.5 h-3.5 t-brand opacity-70 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
               </svg>
-              <input id="regSearchInput" type="search" value="${escapeHtml(state.regSearch)}" placeholder="Buscar contrato, cliente o motivo..." class="t-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
+              <input id="regSearchInput" type="search" value="${escapeHtml(state.regSearch)}" placeholder="Buscar cliente, DNI o motivo..." class="t-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
             </div>
 
             <div class="space-y-2">
@@ -1922,7 +1946,6 @@
                       <div class="flex items-center justify-between gap-2">
                         <h2 class="text-xs font-bold t-ink truncate">${escapeHtml(c.clientName)}</h2>
                         <div class="flex items-center gap-1.5 shrink-0">
-                          <span class="font-mono text-xs font-bold t-brand">${escapeHtml(c.id)}</span>
                           <button type="button" data-reg-undo="${escapeHtml(c.id)}" class="keycap-mini-idle px-2 py-0.5 rounded-md text-xs font-bold flex items-center gap-1 cursor-pointer" title="Deshacer">
                             <span>↶</span><span>Deshacer</span>
                           </button>
@@ -2040,7 +2063,7 @@
             <div class="flex items-start justify-between gap-2 mb-3">
               <div>
                 <span class="text-xs font-bold t-brand">${state.sheet.fromReg ? 'Regularizar y entregar' : 'Confirmar entrega'}</span>
-                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h2>
+                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h2>
               </div>
               <button type="button" id="sheetClose" class="text-xs t-muted px-2 py-1 cursor-pointer" aria-label="Cerrar">✕</button>
             </div>
@@ -2087,7 +2110,7 @@
               closeSheet();
               state.animateCards = false;
               render();
-              showSnackbar(`${c.id} marcado como Entregado`, 'primary', () => performUndo(c.id, 'prev'));
+              showSnackbar(`${c.clientName} marcado como Entregado`, 'primary', () => performUndo(c.id, 'prev'));
             } catch (err) {
               SoundFX.error();
               resetBar();
@@ -2104,7 +2127,7 @@
             <div class="flex items-start justify-between gap-2 mb-3">
               <div>
                 <span class="text-xs font-bold t-brand">Reportar No Entregado</span>
-                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h2>
+                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h2>
               </div>
               <button type="button" id="sheetClose" class="text-xs t-muted px-2 py-1 cursor-pointer" aria-label="Cerrar">✕</button>
             </div>
@@ -2151,7 +2174,7 @@
               closeSheet();
               state.animateCards = false;
               render();
-              showSnackbar(`${c.id} enviado a Regularización`, 'dark', () => performUndo(c.id, 'prev'));
+              showSnackbar(`${c.clientName} enviado a Regularización`, 'dark', () => performUndo(c.id, 'prev'));
             } catch (err) {
               SoundFX.error();
               resetBar();
@@ -2184,7 +2207,7 @@
             <div class="flex items-start justify-between gap-2 mb-3">
               <div>
                 <span class="text-xs font-bold t-brand">Alargar fecha de regularización</span>
-                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h2>
+                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h2>
               </div>
               <button type="button" id="sheetClose" class="text-xs t-muted px-2 py-1 cursor-pointer" aria-label="Cerrar">✕</button>
             </div>
@@ -2274,7 +2297,7 @@
             <div class="flex items-start justify-between gap-2 mb-3">
               <div>
                 <span class="text-xs font-bold t-brand">Deshacer acción</span>
-                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h2>
+                <h2 class="text-sm font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h2>
               </div>
               <button type="button" id="sheetClose" class="text-xs t-muted px-2 py-1 cursor-pointer" aria-label="Cerrar">✕</button>
             </div>
@@ -2509,6 +2532,10 @@
         if (state.currentUser && !state.sheet) {
           loadContracts(true, { detectNotifications: true });
           checkAppUpdate(false);
+          if (state.screen === 'profile') {
+            state.animateCards = false;
+            renderPhoneContent();
+          }
         }
       };
 
@@ -2533,13 +2560,14 @@
         const urlTab = new URLSearchParams(window.location.search).get('tab');
         if (api.getToken()) {
           try {
-            const { user } = await api.request('/auth/me');
+            const { user, push } = await api.request('/auth/me');
             if (user && user.role === 'advisor') {
               api.setSession(api.getToken(), user);
               state.currentUser = user;
               state.notifications = loadNotifHistory(user.id);
               state.screen = urlTab === 'regularization' ? 'regularization' : 'contracts';
               AppNotify.syncNativeSession(api.getApiBase(), api.getToken(), user.id);
+              if (push) AppNotify.syncNativePushConfig(push);
               if (AppNotify.isNativeAndroid() && AppNotify.getPermission() === 'prompt') {
                 AppNotify.requestPermission();
               }

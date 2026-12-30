@@ -13,6 +13,7 @@ public final class UrlPolicy {
     public static final String ALLOWED_HOST = "clarocontroloperativo.github.io";
     public static final String ALLOWED_PATH_PREFIX = "/controlcontratos";
     public static final String ALLOWED_API_HOST = "controlcontratos-api-809320098573.us-west2.run.app";
+    public static final String ALLOWED_PUSH_HOST = "ntfy.sh";
 
     private UrlPolicy() {}
 
@@ -56,6 +57,23 @@ public final class UrlPolicy {
                 return false;
             }
             return host != null && ALLOWED_API_HOST.equals(host.toLowerCase(Locale.US));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    public static boolean isAllowedPushBrokerUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || !"https".equals(scheme.toLowerCase(Locale.US))) {
+                return false;
+            }
+            return host != null && ALLOWED_PUSH_HOST.equals(host.toLowerCase(Locale.US));
         } catch (IllegalArgumentException e) {
             return false;
         }

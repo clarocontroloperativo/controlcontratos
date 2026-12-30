@@ -14,7 +14,9 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -41,6 +43,22 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIF_PERMISSION = 9101;
     private static final String KEY_NOTIF_ASKED = "notif_permission_asked";
 
+    private static volatile MainActivity foregroundInstance = null;
+
+    public static boolean isAppInForeground() {
+        return foregroundInstance != null;
+    }
+
+    public static void notifyPushPingIfVisible() {
+        MainActivity inst = foregroundInstance;
+        if (inst == null) return;
+        inst.runOnUiThread(() -> {
+            if (inst.webView != null && inst.pageLoaded) {
+                inst.webView.evaluateJavascript("window.__ccOnAppResume && window.__ccOnAppResume();", null);
+            }
+        });
+    }
+
     private View rootContainer;
     private WebView webView;
     private LinearLayout splashOverlay;
@@ -59,6 +77,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         NotificationHelper.ensureChannel(this);
+        BackgroundPushService.startIfEligible(this);
         extractTargetTab(getIntent());
 
         rootContainer = findViewById(R.id.rootContainer);
@@ -320,6 +339,7 @@ public class MainActivity extends Activity {
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (granted) {
                 NotificationHelper.ensureChannel(this);
+                BackgroundPushService.startIfEligible(this);
             }
             if (webView != null && pageLoaded) {
                 webView.evaluateJavascript(
@@ -370,6 +390,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foregroundInstance = this;
+        BackgroundPushService.startIfEligible(this);
         if (webView != null) {
             webView.onResume();
             if (pageLoaded) {
@@ -380,6 +402,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (foregroundInstance == this) {
+            foregroundInstance = null;
+        }
         if (webView != null) {
             webView.onPause();
         }
@@ -396,6 +421,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (foregroundInstance == this) {
+            foregroundInstance = null;
+        }
         if (webView != null) {
             webView.destroy();
         }
@@ -403,7 +431,7 @@ public class MainActivity extends Activity {
     }
 
     private SharedPreferences syncPrefs() {
-        return getSharedPreferences(ContractSyncJobService.PREFS_NAME, MODE_PRIVATE);
+        return getSharedPreferences(ContractSyncClient.PREFS_NAME, MODE_PRIVATE);
     }
 
     private class NativeBridge {
@@ -448,7 +476,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setNotificationsEnabled(boolean enabled) {
-            syncPrefs().edit().putBoolean(ContractSyncJobService.KEY_ENABLED, enabled).apply();
+            syncPrefs().edit().putBoolean(ContractSyncClient.KEY_ENABLED, enabled).apply();
+            if (enabled) {
+                ContractSyncJobService.schedule(MainActivity.this);
+                BackgroundPushService.startIfEligible(MainActivity.this);
+            } else {
+                ContractSyncJobService.cancel(MainActivity.this);
+                BackgroundPushService.stop(MainActivity.this);
+            }
         }
 
         @JavascriptInterface
@@ -457,29 +492,69 @@ public class MainActivity extends Activity {
                 return;
             }
             syncPrefs().edit()
-                    .putString(ContractSyncJobService.KEY_API_BASE, apiBase.trim())
-                    .putString(ContractSyncJobService.KEY_TOKEN, token.trim())
-                    .putString(ContractSyncJobService.KEY_USER_ID, userId == null ? "" : userId.trim())
+                    .putString(ContractSyncClient.KEY_API_BASE, apiBase.trim())
+                    .putString(ContractSyncClient.KEY_TOKEN, token.trim())
+                    .putString(ContractSyncClient.KEY_USER_ID, userId == null ? "" : userId.trim())
                     .apply();
             ContractSyncJobService.schedule(MainActivity.this);
+            BackgroundPushService.startIfEligible(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void syncPushConfig(String brokerUrl, String topic) {
+            ContractSyncClient.savePushConfig(MainActivity.this, brokerUrl, topic);
+            BackgroundPushService.startIfEligible(MainActivity.this);
         }
 
         @JavascriptInterface
         public void clearSession() {
             syncPrefs().edit()
-                    .remove(ContractSyncJobService.KEY_TOKEN)
-                    .remove(ContractSyncJobService.KEY_USER_ID)
-                    .remove(ContractSyncJobService.KEY_KNOWN_JSON)
+                    .remove(ContractSyncClient.KEY_TOKEN)
+                    .remove(ContractSyncClient.KEY_USER_ID)
+                    .remove(ContractSyncClient.KEY_KNOWN_JSON)
+                    .remove(ContractSyncClient.KEY_PUSH_TOPIC)
+                    .remove(ContractSyncClient.KEY_LAST_PUSH_ID)
                     .apply();
             ContractSyncJobService.cancel(MainActivity.this);
+            BackgroundPushService.stop(MainActivity.this);
         }
 
         @JavascriptInterface
         public void syncKnownContracts(String knownJson) {
-            if (knownJson == null) return;
-            syncPrefs().edit()
-                    .putString(ContractSyncJobService.KEY_KNOWN_JSON, knownJson)
-                    .apply();
+            ContractSyncClient.saveKnownJson(MainActivity.this, knownJson);
+        }
+
+        @JavascriptInterface
+        public boolean isBackgroundPushRunning() {
+            return BackgroundPushService.isRunning();
+        }
+
+        @JavascriptInterface
+        public boolean isBatteryOptimizationIgnored() {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+            } catch (Exception e) {
+                return true;
+            }
+        }
+
+        @JavascriptInterface
+        @SuppressLint("BatteryLife")
+        public void requestIgnoreBatteryOptimizations() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (Exception ignored) {
+                        Toast.makeText(MainActivity.this, "Abre Ajustes > Batería > Sin restricciones", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

@@ -493,6 +493,38 @@
       }
     }
 
+    function syncNativePushConfig(pushCfg) {
+      if (!pushCfg || !pushCfg.broker || !pushCfg.topic) return;
+      if (isNativeAndroid() && typeof global.AndroidApp.syncPushConfig === 'function') {
+        try {
+          global.AndroidApp.syncPushConfig(String(pushCfg.broker), String(pushCfg.topic));
+        } catch (_) {}
+      }
+    }
+
+    function isBackgroundPushSupported() {
+      return Boolean(isNativeAndroid() && typeof global.AndroidApp.syncPushConfig === 'function');
+    }
+
+    function isBatteryOptimizationIgnored() {
+      if (isNativeAndroid() && typeof global.AndroidApp.isBatteryOptimizationIgnored === 'function') {
+        try {
+          return Boolean(global.AndroidApp.isBatteryOptimizationIgnored());
+        } catch (_) {}
+      }
+      return true;
+    }
+
+    function requestIgnoreBatteryOptimizations() {
+      if (isNativeAndroid() && typeof global.AndroidApp.requestIgnoreBatteryOptimizations === 'function') {
+        try {
+          global.AndroidApp.requestIgnoreBatteryOptimizations();
+          return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
     return {
       isNativeAndroid,
       isEnabledPref,
@@ -503,15 +535,19 @@
       sendSystem,
       syncNativeSession,
       clearNativeSession,
-      syncNativeKnownContracts
+      syncNativeKnownContracts,
+      syncNativePushConfig,
+      isBackgroundPushSupported,
+      isBatteryOptimizationIgnored,
+      requestIgnoreBatteryOptimizations
     };
   })();
 
   // =========================================================
   // 6. ACTUALIZADOR INTEGRADO DEL APLICATIVO (APK + WEB/PWA)
   // =========================================================
-  const APP_WEB_VERSION = '1.3.0';
-  const APP_WEB_VERSION_CODE = 4;
+  const APP_WEB_VERSION = '1.4.0';
+  const APP_WEB_VERSION_CODE = 5;
 
   const AppUpdater = (() => {
     function getInstalledInfo() {
@@ -570,7 +606,7 @@
     }
 
     function downloadApkUpdate(remote) {
-      const apkUrl = remote?.apkUrl || 'https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.3.0.apk';
+      const apkUrl = remote?.apkUrl || 'https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.0.apk';
       const externalUrl = remote?.externalApkUrl || apkUrl;
       const bridge = global.AndroidApp;
 

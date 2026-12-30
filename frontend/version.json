@@ -1,9 +1,10 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3.0",
-  "apkUrl": "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.3.0.apk",
-  "externalApkUrl": "https://github.com/clarocontroloperativo/controlcontratos/raw/main/frontend/downloads/ContratosClaro-v1.3.0.apk",
-  "sha256": "42052f2d3ea179ac86236c5849167ad2f71dff271217c6863536a4db197661b1",
-  "releaseNotes": "Actualización integrada dentro de la app, cambio de contraseñas para todos los usuarios desde el Super Usuario y limpieza visual del perfil y login.",
+  "versionCode": 5,
+  "versionName": "1.4.0",
+  "apkUrl": "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.0.apk",
+  "externalApkUrl": "https://github.com/clarocontroloperativo/controlcontratos/raw/main/frontend/downloads/ContratosClaro-v1.4.0.apk",
+  "releaseNotes": "Notificaciones instantáneas incluso con la app cerrada (servicio gratuito en segundo plano) y eliminación de los números de contrato (CTR) visibles en toda la app.",
+  "sha256": "d5ab0283dacd2eb281f1c8e1cd268375d953e68e5b32ffd896a00fa1f3490a63",
+  "sizeBytes": 267968,
   "updatedAt": "2026-12-30"
 }

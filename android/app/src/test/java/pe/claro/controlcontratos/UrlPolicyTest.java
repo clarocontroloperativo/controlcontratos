@@ -47,8 +47,18 @@ public class UrlPolicyTest {
 
     @Test
     public void opensApkDownloadsExternally() {
-        String apkUrl = "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.3.0.apk";
+        String apkUrl = "https://clarocontroloperativo.github.io/controlcontratos/downloads/ContratosClaro-v1.4.0.apk";
         assertFalse(UrlPolicy.isInAppUrl(apkUrl));
         assertTrue(UrlPolicy.isSafeExternalUrl(apkUrl));
+    }
+
+    @Test
+    public void validatesAllowedPushBrokerUrl() {
+        assertTrue(UrlPolicy.isAllowedPushBrokerUrl("https://ntfy.sh"));
+        assertTrue(UrlPolicy.isAllowedPushBrokerUrl("https://ntfy.sh/"));
+        assertFalse(UrlPolicy.isAllowedPushBrokerUrl("http://ntfy.sh"));
+        assertFalse(UrlPolicy.isAllowedPushBrokerUrl("https://evil.example.com"));
+        assertFalse(UrlPolicy.isAllowedPushBrokerUrl(""));
+        assertFalse(UrlPolicy.isAllowedPushBrokerUrl(null));
     }
 }

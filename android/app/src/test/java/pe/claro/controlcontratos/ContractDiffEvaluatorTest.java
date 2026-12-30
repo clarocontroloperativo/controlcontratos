@@ -1,6 +1,7 @@
 package pe.claro.controlcontratos;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -24,7 +25,7 @@ public class ContractDiffEvaluatorTest {
     }
 
     @Test
-    public void notifiesSingleNewPendingContract() {
+    public void notifiesSingleNewPendingContractWithoutCtrCode() {
         Map<String, ContractDiffEvaluator.KnownState> prev = new LinkedHashMap<>();
         ContractDiffEvaluator.ContractRecord c1 = new ContractDiffEvaluator.ContractRecord(
                 "CTR-101", "María López", "Max 95.90", "pending", "", "2026-12-30", ""
@@ -34,10 +35,11 @@ public class ContractDiffEvaluatorTest {
         assertEquals("Nuevo contrato por entregar", res.alerts.get(0).title);
         assertEquals("contracts", res.alerts.get(0).tab);
         assertTrue(res.alerts.get(0).body.contains("María López"));
+        assertFalse(res.alerts.get(0).body.contains("CTR-"));
     }
 
     @Test
-    public void notifiesNewRegularizationAndDateUpdate() {
+    public void notifiesNewRegularizationAndDateUpdateWithoutCtrCode() {
         Map<String, ContractDiffEvaluator.KnownState> prev = new LinkedHashMap<>();
         prev.put("CTR-102", new ContractDiffEvaluator.KnownState("pending", ""));
         prev.put("CTR-103", new ContractDiffEvaluator.KnownState("not_delivered", "2026-12-31"));
@@ -53,12 +55,14 @@ public class ContractDiffEvaluatorTest {
         assertEquals(2, res.alerts.size());
         assertEquals("Nueva regularización", res.alerts.get(0).title);
         assertEquals("regularization", res.alerts.get(0).tab);
+        assertFalse(res.alerts.get(0).body.contains("CTR-"));
         assertEquals("Regularización actualizada", res.alerts.get(1).title);
         assertEquals("regularization", res.alerts.get(1).tab);
+        assertFalse(res.alerts.get(1).body.contains("CTR-"));
     }
 
     @Test
-    public void groupsBulkNewPendingContracts() {
+    public void groupsBulkNewPendingContractsWithoutCtrCode() {
         Map<String, ContractDiffEvaluator.KnownState> prev = new LinkedHashMap<>();
         ContractDiffEvaluator.ContractRecord c1 = new ContractDiffEvaluator.ContractRecord(
                 "CTR-201", "Ana Torres", "Max 69.90", "pending", "", "2026-12-30", ""
@@ -71,6 +75,7 @@ public class ContractDiffEvaluatorTest {
         assertEquals(1, res.alerts.size());
         assertEquals("2 nuevos contratos por entregar", res.alerts.get(0).title);
         assertEquals("contracts", res.alerts.get(0).tab);
+        assertFalse(res.alerts.get(0).body.contains("CTR-"));
     }
 
     @Test

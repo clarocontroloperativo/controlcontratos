@@ -124,7 +124,7 @@ public final class ContractDiffEvaluator {
 
         if (newPending.size() == 1) {
             ContractRecord c = newPending.get(0);
-            String detail = c.clientName + " (" + c.id + ")";
+            String detail = c.clientName;
             if (!c.plan.isEmpty()) detail += " · " + c.plan;
             if (!c.dueDate.isEmpty()) detail += " · Vence " + c.dueDate;
             alerts.add(new AlertItem(
@@ -138,14 +138,14 @@ public final class ContractDiffEvaluator {
             alerts.add(new AlertItem(
                     "cc_pending_bulk",
                     newPending.size() + " nuevos contratos por entregar",
-                    "Incluye " + first.clientName + " (" + first.id + ") y " + (newPending.size() - 1) + " más.",
+                    "Incluye " + first.clientName + " y " + (newPending.size() - 1) + " más.",
                     "contracts"
             ));
         }
 
         if (newReg.size() == 1) {
             ContractRecord c = newReg.get(0);
-            String detail = c.clientName + " (" + c.id + ") · "
+            String detail = c.clientName + " · "
                     + (c.reason.isEmpty() ? "Regularización pendiente" : c.reason);
             if (!c.nextDate.isEmpty()) detail += " · Compromiso " + c.nextDate;
             alerts.add(new AlertItem(
@@ -159,7 +159,7 @@ public final class ContractDiffEvaluator {
             alerts.add(new AlertItem(
                     "cc_reg_bulk",
                     newReg.size() + " nuevas regularizaciones",
-                    "Incluye " + first.clientName + " (" + first.id + ") y " + (newReg.size() - 1) + " más.",
+                    "Incluye " + first.clientName + " y " + (newReg.size() - 1) + " más.",
                     "regularization"
             ));
         }
@@ -169,7 +169,7 @@ public final class ContractDiffEvaluator {
             alerts.add(new AlertItem(
                     "cc_reg_date_" + c.id,
                     "Regularización actualizada",
-                    c.clientName + " (" + c.id + ") · Nueva fecha compromiso: " + c.nextDate,
+                    c.clientName + " · Nueva fecha compromiso: " + c.nextDate,
                     "regularization"
             ));
         }

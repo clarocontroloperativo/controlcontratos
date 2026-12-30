@@ -452,10 +452,10 @@
           if (payload && payload.actorRole === 'advisor' && payload.contract) {
             if (payload.action === 'advisor_not_delivered') {
               SoundFX.notify();
-              showSnackbar(`Nueva regularización: ${payload.contract.id} · ${payload.contract.clientName}`, 'dark');
+              showSnackbar(`Nueva regularización: ${payload.contract.clientName}`, 'dark');
             } else if (payload.action === 'advisor_delivered') {
               SoundFX.accept();
-              showSnackbar(`Entregado: ${payload.contract.id} · ${payload.contract.clientName}`, 'primary');
+              showSnackbar(`Entregado: ${payload.contract.clientName}`, 'primary');
             }
           }
           scheduleRefresh();
@@ -659,12 +659,12 @@
       // =========================================================
       function exportContractsCsv(list) {
         const today = getTodayIso();
-        const headers = ['ID', 'Cliente', 'DNI_RUC', 'Plan', 'Asesor', 'Usuario', 'Zona', 'Estado', 'Canal', 'Motivo', 'FechaLimite', 'FechaCompromiso', 'Ampliaciones', 'UltimaActualizacion'];
+        const headers = ['Cliente', 'DNI_RUC', 'Plan', 'Asesor', 'Usuario', 'Zona', 'Estado', 'Canal', 'Motivo', 'FechaLimite', 'FechaCompromiso', 'Ampliaciones', 'UltimaActualizacion'];
         const statusMap = { pending: 'Pendiente', delivered: 'Entregado', not_delivered: 'Regularizacion' };
         const rows = list.map((c) => {
           const adv = getAdvisor(c.advisorId);
           return [
-            c.id, c.clientName, c.dni, c.plan, adv.name, adv.username, adv.zone,
+            c.clientName, c.dni, c.plan, adv.name, adv.username, adv.zone,
             statusMap[c.status] || c.status, c.channel || '', c.reason || '',
             c.dueDate || '', c.nextDate || '', `${c.extensions || 0}/${MAX_EXTENSIONS}`, c.updatedAt || ''
           ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',');
@@ -978,7 +978,7 @@
         const today = getTodayIso();
         const editing = contractId ? state.contracts.find((c) => c.id === contractId) : null;
         const c = editing || {
-          id: 'Automático',
+          id: '',
           advisorId: state.advisors.find((a) => a.active)?.id || state.advisors[0]?.id || '',
           clientName: '',
           dni: '',
@@ -996,7 +996,7 @@
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">${editing ? 'Editar contrato (Super Usuario)' : 'Registrar nuevo contrato'}</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(c.id)}</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${editing ? escapeHtml(c.clientName) : 'Datos del contrato'}</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1124,14 +1124,14 @@
                 SoundFX.accept();
                 closeDialog();
                 await loadAllData(true);
-                showSnackbar(`${res.contract.id} actualizado`, 'primary', async () => {
+                showSnackbar(`${res.contract.clientName} actualizado`, 'primary', async () => {
                   await api.request(`/contracts/${encodeURIComponent(res.previous.id)}`, {
                     method: 'PUT',
                     body: { ...res.previous, isUndo: true }
                   });
                   SoundFX.undo();
                   await loadAllData(true);
-                  showSnackbar(`Edición de ${res.previous.id} deshecha`, 'undo');
+                  showSnackbar(`Edición de ${res.previous.clientName} deshecha`, 'undo');
                 });
               } else {
                 const res = await api.request('/contracts', {
@@ -1141,11 +1141,11 @@
                 SoundFX.accept();
                 closeDialog();
                 await loadAllData(true);
-                showSnackbar(`${res.contract.id} creado`, 'primary', async () => {
+                showSnackbar(`Contrato de ${res.contract.clientName} creado`, 'primary', async () => {
                   await api.request(`/contracts/${encodeURIComponent(res.contract.id)}`, { method: 'DELETE' });
                   SoundFX.undo();
                   await loadAllData(true);
-                  showSnackbar(`Creación de ${res.contract.id} deshecha`, 'undo');
+                  showSnackbar(`Creación de ${res.contract.clientName} deshecha`, 'undo');
                 });
               }
             } catch (err) {
@@ -1167,7 +1167,7 @@
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">Autorizar fecha / Desbloquear ampliaciones</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1243,14 +1243,14 @@
               SoundFX.accept();
               closeDialog();
               await loadAllData(true);
-              showSnackbar(`${c.id} autorizado hasta ${formatShortDate(res.contract.nextDate)}`, 'primary', async () => {
+              showSnackbar(`${c.clientName} autorizado hasta ${formatShortDate(res.contract.nextDate)}`, 'primary', async () => {
                 await api.request(`/contracts/${encodeURIComponent(res.previous.id)}`, {
                   method: 'PUT',
                   body: { ...res.previous, isUndo: true }
                 });
                 SoundFX.undo();
                 await loadAllData(true);
-                showSnackbar(`Autorización en ${c.id} deshecha`, 'undo');
+                showSnackbar(`Autorización en ${c.clientName} deshecha`, 'undo');
               });
             } catch (err) {
               SoundFX.error();
@@ -1269,7 +1269,7 @@
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">Eliminar registro</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">¿Eliminar ${escapeHtml(c.id)}?</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">¿Eliminar contrato de ${escapeHtml(c.clientName)}?</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1291,14 +1291,14 @@
               SoundFX.reject();
               closeDialog();
               await loadAllData(true);
-              showSnackbar(`${c.id} eliminado`, 'dark', async () => {
+              showSnackbar(`Contrato de ${c.clientName} eliminado`, 'dark', async () => {
                 await api.request('/contracts', {
                   method: 'POST',
                   body: { ...res.deleted, restoreId: res.deleted.id }
                 });
                 SoundFX.undo();
                 await loadAllData(true);
-                showSnackbar(`${c.id} restaurado`, 'undo');
+                showSnackbar(`Contrato de ${c.clientName} restaurado`, 'undo');
               });
             } catch (err) {
               SoundFX.error();
@@ -1405,11 +1405,16 @@
           return;
         }
 
+        const singleContract = targetIds.length === 1 ? state.contracts.find((x) => x.id === targetIds[0]) : null;
+        const reassignHeading = targetIds.length === 1
+          ? escapeHtml(singleContract ? singleContract.clientName : '1 contrato seleccionado')
+          : `${targetIds.length} contratos seleccionados`;
+
         openDialog(`
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">Reasignar contratos</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${targetIds.length === 1 ? escapeHtml(targetIds[0]) : `${targetIds.length} contratos seleccionados`}</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${reassignHeading}</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1616,7 +1621,7 @@
           <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--line);">
             <div>
               <span class="text-xs font-bold t-brand">Regularizar y cerrar como Entregado</span>
-              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</h1>
+              <h1 id="dialogTitle" class="text-base font-bold t-ink mt-0.5">${escapeHtml(c.clientName)}</h1>
             </div>
             <button type="button" id="btnCloseDlg" class="keycap-mini-idle w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold cursor-pointer" aria-label="Cerrar">✕</button>
           </div>
@@ -1655,14 +1660,14 @@
               SoundFX.accept();
               closeDialog();
               await loadAllData(true);
-              showSnackbar(`${c.id} cerrado como Entregado`, 'primary', async () => {
+              showSnackbar(`${c.clientName} cerrado como Entregado`, 'primary', async () => {
                 await api.request(`/contracts/${encodeURIComponent(res.previous.id)}`, {
                   method: 'PUT',
                   body: { ...res.previous, isUndo: true }
                 });
                 SoundFX.undo();
                 await loadAllData(true);
-                showSnackbar(`Cierre de ${c.id} deshecho`, 'undo');
+                showSnackbar(`Cierre de ${c.clientName} deshecho`, 'undo');
               });
             } catch (err) {
               SoundFX.error();
@@ -1851,7 +1856,7 @@
                           <div class="p-3 rounded-xl t-surface-soft border space-y-2" style="border-color: var(--line-strong);">
                             <div class="flex items-start justify-between gap-2 text-xs">
                               <div class="min-w-0">
-                                <div class="font-bold t-ink truncate">${escapeHtml(c.id)} · ${escapeHtml(c.clientName)}</div>
+                                <div class="font-bold t-ink truncate">${escapeHtml(c.clientName)}</div>
                                 <div class="t-muted">${escapeHtml(adv.name)} · <span class="t-brand font-semibold">${escapeHtml(c.reason)}</span></div>
                               </div>
                               <span class="px-2 py-0.5 rounded-full text-white font-bold shrink-0" style="background-color: var(--brand); font-size: 11px;">
@@ -1903,7 +1908,6 @@
           if (state.zoneFilter !== 'all' && adv.zone !== state.zoneFilter) return false;
           if (!q) return true;
           return (
-            c.id.toLowerCase().includes(q) ||
             c.clientName.toLowerCase().includes(q) ||
             c.dni.toLowerCase().includes(q) ||
             c.plan.toLowerCase().includes(q) ||
@@ -1952,7 +1956,7 @@
 
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
                 <div class="sm:col-span-6">
-                  <input id="cSearchInput" type="search" value="${escapeHtml(state.search)}" placeholder="Buscar por contrato, cliente, DNI/RUC, plan o asesor..." class="t-input w-full px-3.5 py-2 rounded-xl" />
+                  <input id="cSearchInput" type="search" value="${escapeHtml(state.search)}" placeholder="Buscar por cliente, DNI/RUC, plan o asesor..." class="t-input w-full px-3.5 py-2 rounded-xl" />
                 </div>
                 <div class="sm:col-span-3">
                   <select id="cAdvFilter" aria-label="Filtrar por asesor" class="t-input w-full px-3 py-2 rounded-xl">
@@ -1988,7 +1992,6 @@
                       <th class="px-3 py-3 w-8">
                         <input id="chkAllContracts" type="checkbox" aria-label="Seleccionar todos" ${filtered.length > 0 && filtered.every((c) => state.selectedIds.has(c.id)) ? 'checked' : ''} class="w-4 h-4 rounded cursor-pointer" />
                       </th>
-                      <th class="px-3 py-3">Contrato</th>
                       <th class="px-3 py-3">Cliente / Plan</th>
                       <th class="px-3 py-3">Asesor / Zona</th>
                       <th class="px-3 py-3">Estado</th>
@@ -1998,7 +2001,7 @@
                   </thead>
                   <tbody>
                     ${filtered.length === 0 ? `
-                      <tr><td colspan="7" class="px-4 py-10 text-center t-muted">No se encontraron contratos con esos filtros.</td></tr>
+                      <tr><td colspan="6" class="px-4 py-10 text-center t-muted">No se encontraron contratos con esos filtros.</td></tr>
                     ` : filtered.map((c) => {
                       const adv = getAdvisor(c.advisorId);
                       const detailText = c.status === 'delivered'
@@ -2009,18 +2012,17 @@
                       return `
                         <tr>
                           <td class="px-3 py-2.5" data-label="Sel.">
-                            <input type="checkbox" data-sel-id="${c.id}" ${state.selectedIds.has(c.id) ? 'checked' : ''} aria-label="Seleccionar ${c.id}" class="w-4 h-4 rounded cursor-pointer" />
+                            <input type="checkbox" data-sel-id="${c.id}" ${state.selectedIds.has(c.id) ? 'checked' : ''} aria-label="Seleccionar ${escapeHtml(c.clientName)}" class="w-4 h-4 rounded cursor-pointer" />
                           </td>
-                          <th scope="row" class="px-3 py-2.5 font-mono font-bold t-brand whitespace-nowrap">
-                            <span>${escapeHtml(c.id)}</span>
-                            ${c.urgent && c.status !== 'delivered' ? `<span class="ml-1 inline-block w-2 h-2 rounded-full" style="background-color: var(--brand);" title="Urgente"></span>` : ''}
-                          </th>
-                          <td class="px-3 py-2.5" data-label="Cliente">
-                            <div class="min-w-0 text-right sm:text-left">
-                              <div class="font-bold t-ink">${escapeHtml(c.clientName)}</div>
+                          <th scope="row" class="px-3 py-2.5 font-normal">
+                            <div class="min-w-0 text-left">
+                              <div class="font-bold t-ink inline-flex items-center gap-1.5">
+                                <span>${escapeHtml(c.clientName)}</span>
+                                ${c.urgent && c.status !== 'delivered' ? `<span class="inline-block w-2 h-2 rounded-full shrink-0" style="background-color: var(--brand);" title="Urgente"></span>` : ''}
+                              </div>
                               <div class="t-muted font-mono">DNI ${escapeHtml(c.dni)} · ${escapeHtml(c.plan)}</div>
                             </div>
-                          </td>
+                          </th>
                           <td class="px-3 py-2.5" data-label="Asesor">
                             <div class="text-right sm:text-left">
                               <div class="font-semibold t-ink">${escapeHtml(adv.name)}</div>
@@ -2061,7 +2063,6 @@
           if (!q) return true;
           const adv = getAdvisor(c.advisorId);
           return (
-            c.id.toLowerCase().includes(q) ||
             c.clientName.toLowerCase().includes(q) ||
             (c.reason || '').toLowerCase().includes(q) ||
             adv.name.toLowerCase().includes(q)
@@ -2076,7 +2077,7 @@
                 <button type="button" data-regf="blocked" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${state.regFilter === 'blocked' ? 'keycap-mini-active' : 'keycap-mini-idle'}">🔒 Bloqueadas 2/2 (${blockedCount})</button>
                 <button type="button" data-regf="today" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${state.regFilter === 'today' ? 'keycap-mini-active' : 'keycap-mini-idle'}">Vencen hoy (${todayCount})</button>
               </div>
-              <input id="regAdminSearch" type="search" value="${escapeHtml(state.regSearch)}" placeholder="Buscar cliente, contrato, asesor o motivo..." class="t-input px-3.5 py-1.5 rounded-xl text-xs w-full sm:w-72" />
+              <input id="regAdminSearch" type="search" value="${escapeHtml(state.regSearch)}" placeholder="Buscar cliente, asesor o motivo..." class="t-input px-3.5 py-1.5 rounded-xl text-xs w-full sm:w-72" />
             </div>
 
             ${list.length === 0 ? `
@@ -2096,12 +2097,13 @@
                       <div class="pl-2 space-y-2.5">
                         <div class="flex items-start justify-between gap-2">
                           <div class="min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                              <span class="font-mono text-xs font-bold t-brand">${escapeHtml(c.id)}</span>
-                              ${locked ? `<span class="px-2 py-0.5 rounded-full text-white font-bold" style="background-color: var(--brand); font-size: 11px;">🔒 Límite 2/2</span>` : ''}
-                              ${dueToday ? `<span class="px-2 py-0.5 rounded-full t-surface-soft border t-brand font-bold" style="border-color: var(--brand); font-size: 11px;">Vence hoy</span>` : ''}
-                            </div>
-                            <h3 class="text-sm font-bold t-ink mt-0.5 truncate">${escapeHtml(c.clientName)}</h3>
+                            ${(locked || dueToday) ? `
+                              <div class="flex items-center gap-2 flex-wrap mb-0.5">
+                                ${locked ? `<span class="px-2 py-0.5 rounded-full text-white font-bold" style="background-color: var(--brand); font-size: 11px;">🔒 Límite 2/2</span>` : ''}
+                                ${dueToday ? `<span class="px-2 py-0.5 rounded-full t-surface-soft border t-brand font-bold" style="border-color: var(--brand); font-size: 11px;">Vence hoy</span>` : ''}
+                              </div>
+                            ` : ''}
+                            <h3 class="text-sm font-bold t-ink truncate">${escapeHtml(c.clientName)}</h3>
                             <p class="text-xs t-muted">DNI ${escapeHtml(c.dni)} · ${escapeHtml(c.plan)}</p>
                           </div>
                           <button type="button" data-reg-edit="${c.id}" class="keycap-mini-idle px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer shrink-0">Editar</button>
@@ -2234,7 +2236,7 @@
                 <button type="button" data-audf="super" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${state.auditFilter === 'super' ? 'keycap-mini-active' : 'keycap-mini-idle'}">Super Usuario</button>
                 <button type="button" data-audf="advisor" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${state.auditFilter === 'advisor' ? 'keycap-mini-active' : 'keycap-mini-idle'}">Asesores</button>
               </div>
-              <input id="auditSearchInput" type="search" value="${escapeHtml(state.auditSearch)}" placeholder="Buscar evento, usuario o contrato..." class="t-input px-3.5 py-1.5 rounded-xl text-xs w-full sm:w-72" />
+              <input id="auditSearchInput" type="search" value="${escapeHtml(state.auditSearch)}" placeholder="Buscar evento, usuario o cliente..." class="t-input px-3.5 py-1.5 rounded-xl text-xs w-full sm:w-72" />
             </div>
 
             <div class="t-card rounded-2xl p-4 space-y-2">
@@ -2242,7 +2244,8 @@
                 <div class="py-8 text-center text-xs t-muted">No hay eventos registrados para este filtro.</div>
               ` : rows.map((ev) => {
                 const rawRef = String(ev.contractId || '');
-                const showRef = rawRef && !/^ADV-/i.test(rawRef) && !/^SUPER-/i.test(rawRef);
+                const showRef = rawRef && !/^(ADV|SUPER|CTR)-/i.test(rawRef);
+                const cleanDetail = String(ev.detail || '').replace(/\bCTR-\d+\b/gi, '').replace(/\s{2,}/g, ' ').trim();
                 return `
                   <div class="flex items-start justify-between gap-3 p-2.5 rounded-xl t-surface-alt border text-xs" style="border-color: var(--line);">
                     <div class="flex items-start gap-2.5 min-w-0">
@@ -2250,8 +2253,8 @@
                         ${escapeHtml(ev.actor)}
                       </span>
                       <div class="min-w-0">
-                        ${showRef ? `<span class="font-mono font-bold t-brand mr-1.5">${escapeHtml(rawRef)}</span>` : ''}
-                        <span class="t-ink">${escapeHtml(ev.detail)}</span>
+                        ${showRef ? `<span class="font-bold t-brand mr-1.5">${escapeHtml(rawRef)}</span>` : ''}
+                        <span class="t-ink">${escapeHtml(cleanDetail)}</span>
                       </div>
                     </div>
                     <span class="font-mono t-muted shrink-0">${escapeHtml(ev.time)}</span>
@@ -2550,16 +2553,17 @@
               const id = btn.dataset.regPending;
               try {
                 const res = await api.request(`/contracts/${encodeURIComponent(id)}/return-pending`, { method: 'POST' });
+                const clientLabel = res.contract?.clientName || res.previous?.clientName || 'Contrato';
                 SoundFX.undo();
                 await loadAllData(true);
-                showSnackbar(`${id} devuelto a Pendientes`, 'undo', async () => {
+                showSnackbar(`${clientLabel} devuelto a Pendientes`, 'undo', async () => {
                   await api.request(`/contracts/${encodeURIComponent(res.previous.id)}`, {
                     method: 'PUT',
                     body: { ...res.previous, isUndo: true }
                   });
                   SoundFX.undo();
                   await loadAllData(true);
-                  showSnackbar(`Devolución de ${id} deshecha`, 'undo');
+                  showSnackbar(`Devolución de ${clientLabel} deshecha`, 'undo');
                 });
               } catch (err) {
                 SoundFX.error();

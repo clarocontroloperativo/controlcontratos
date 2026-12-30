@@ -4,6 +4,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../auth');
 const { broadcast } = require('../sse');
+const { sendPushWakeup } = require('../push');
 const {
   MAX_EXTENSIONS,
   NOT_DELIVERED_REASONS,
@@ -85,7 +86,7 @@ router.post('/:id/deliver', requireAuth, requireRole('advisor'), async (req, res
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: c.id,
+        contractId: c.clientName,
         actor: `@${req.user.username}`,
         role: 'advisor',
         detail: wasReg
@@ -136,7 +137,7 @@ router.post('/:id/not-delivered', requireAuth, requireRole('advisor'), async (re
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: c.id,
+        contractId: c.clientName,
         actor: `@${req.user.username}`,
         role: 'advisor',
         detail: `Reportó No entregó (${reason}). Compromiso: ${formatShortDate(nextDate)}.`
@@ -188,7 +189,7 @@ router.post('/:id/extend', requireAuth, requireRole('advisor'), async (req, res)
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: c.id,
+        contractId: c.clientName,
         actor: `@${req.user.username}`,
         role: 'advisor',
         detail: `Alargó fecha +${days}d hasta ${formatShortDate(nextDate)} (${newExtensions}/${MAX_EXTENSIONS}).`
@@ -252,7 +253,7 @@ router.post('/:id/undo', requireAuth, requireRole('advisor'), async (req, res) =
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: c.id,
+        contractId: c.clientName,
         actor: `@${req.user.username}`,
         role: 'advisor',
         detail: `Deshizo acción: ${lbl}.`
@@ -344,11 +345,11 @@ router.post('/', requireAuth, requireRole('super'), async (req, res) => {
       };
       store.contracts.unshift(doc);
       const aud = pushAudit({
-        contractId: id,
+        contractId: doc.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: customId
-          ? `Restauró contrato ${id} de ${doc.clientName} (Deshacer).`
+          ? `Restauró contrato de ${doc.clientName} (Deshacer).`
           : `Creó contrato para ${doc.clientName} asignado a @${adv.username}.`
       });
       return { contract: doc, audit: aud };
@@ -360,6 +361,13 @@ router.post('/', requireAuth, requireRole('super'), async (req, res) => {
       actorRole: 'super',
       action: customId ? 'super_restored' : 'super_created'
     }, [contract.advisorId]);
+
+    if (contract.status === 'pending' || contract.status === 'not_delivered') {
+      await sendPushWakeup(
+        contract.advisorId,
+        contract.status === 'not_delivered' ? 'regularization' : 'pending'
+      ).catch(() => {});
+    }
     return res.status(201).json({ contract });
   } catch (err) {
     console.error('[POST /contracts] error:', err);
@@ -393,7 +401,7 @@ router.post('/bulk', requireAuth, requireRole('super'), async (req, res) => {
         const clientName = String(row.clientName || '').trim();
         const dni = String(row.dni || '').trim();
         if (!clientName || !dni) continue;
-        const plan = String(row.plan || 'Postpago Max 69.90').trim();
+        const plan = String(row.plan || 'Plan Claro').trim();
         const uname = String(row.advisorUsername || '').trim().toLowerCase().replace(/^@/, '');
         const adv = byUsername.get(uname) || defaultAdv;
 
@@ -431,6 +439,7 @@ router.post('/bulk', requireAuth, requireRole('super'), async (req, res) => {
     });
 
     broadcast('contracts_bulk', { count: created.length, audit, actorRole: 'super', action: 'super_bulk_created' }, affectedAdvisors);
+    await sendPushWakeup(affectedAdvisors, 'pending').catch(() => {});
     return res.status(201).json({ contracts: created, createdIds: created.map((c) => c.id) });
   } catch (err) {
     if (err.message === 'EMPTY_BULK') {
@@ -487,15 +496,19 @@ router.post('/reassign', requireAuth, requireRole('super'), async (req, res) => 
       return res.status(400).json({ error: 'Asesor destino no válido.' });
     }
 
-    const { previousAssignments, affectedAdvisors, audit } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
+    const { previousAssignments, affectedAdvisors, audit, hasReg } = await db.mutate(['contracts', 'audit'], ({ store, pushAudit }) => {
       const affected = new Set([advisorId]);
       const prevList = [];
+      let anyReg = false;
+      let firstClient = '';
       const nowTime = getNowTimeStr();
       const nowMs = Date.now();
 
       for (const c of store.contracts) {
         if (ids.has(c.id)) {
           affected.add(c.advisorId);
+          if (!firstClient) firstClient = c.clientName;
+          if (c.status === 'not_delivered') anyReg = true;
           prevList.push({ id: c.id, advisorId: c.advisorId });
           c.advisorId = advisorId;
           c.updatedAt = nowTime;
@@ -504,12 +517,12 @@ router.post('/reassign', requireAuth, requireRole('super'), async (req, res) => 
       }
       if (!prevList.length) throw new Error('NONE_FOUND');
       const aud = pushAudit({
-        contractId: prevList.length === 1 ? prevList[0].id : 'LOTE',
+        contractId: prevList.length === 1 ? firstClient : 'LOTE',
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: `Reasignó ${prevList.length} contrato(s) a @${adv.username}.`
       });
-      return { previousAssignments: prevList, affectedAdvisors: Array.from(affected), audit: aud };
+      return { previousAssignments: prevList, affectedAdvisors: Array.from(affected), audit: aud, hasReg: anyReg };
     });
 
     broadcast('contracts_reassigned', {
@@ -519,6 +532,7 @@ router.post('/reassign', requireAuth, requireRole('super'), async (req, res) => 
       actorRole: 'super',
       action: 'super_reassigned'
     }, affectedAdvisors);
+    await sendPushWakeup(advisorId, hasReg ? 'regularization' : 'pending').catch(() => {});
     return res.json({ updatedCount: previousAssignments.length, previousAssignments });
   } catch (err) {
     if (err.message === 'NONE_FOUND') return res.status(404).json({ error: 'No se encontraron contratos válidos.' });
@@ -562,6 +576,7 @@ router.post('/restore-assignments', requireAuth, requireRole('super'), async (re
       actorRole: 'super',
       action: 'super_restored_assignments'
     }, affectedAdvisors);
+    await sendPushWakeup(affectedAdvisors, 'pending').catch(() => {});
     return res.json({ ok: true });
   } catch (err) {
     console.error('[POST /contracts/restore-assignments] error:', err);
@@ -591,11 +606,11 @@ router.put('/:id', requireAuth, requireRole('super'), async (req, res) => {
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: prev.id,
+        contractId: next.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: req.body?.isUndo
-          ? `Deshizo cambios en ${prev.id}.`
+          ? `Deshizo cambios en contrato de ${next.clientName}.`
           : `Editó contrato (Estado: ${next.status}, Asesor: @${adv.username}).`
       });
       return { updated: next, previous: prev, audit: aud };
@@ -609,6 +624,16 @@ router.put('/:id', requireAuth, requireRole('super'), async (req, res) => {
       actorRole: 'super',
       action: req.body?.isUndo ? 'super_undo' : 'super_updated'
     }, [previous.advisorId, updated.advisorId]);
+
+    const changedAdvisor = previous.advisorId !== updated.advisorId;
+    const changedStatus = previous.status !== updated.status;
+    const changedNextDate = updated.status === 'not_delivered' && previous.nextDate !== updated.nextDate;
+    if ((updated.status === 'pending' || updated.status === 'not_delivered') && (changedAdvisor || changedStatus || changedNextDate)) {
+      await sendPushWakeup(
+        updated.advisorId,
+        updated.status === 'not_delivered' ? 'regularization' : 'pending'
+      ).catch(() => {});
+    }
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[PUT /contracts/:id] error:', err);
@@ -626,7 +651,7 @@ router.delete('/:id', requireAuth, requireRole('super'), async (req, res) => {
       const del = store.contracts[idx];
       store.contracts.splice(idx, 1);
       const aud = pushAudit({
-        contractId: del.id,
+        contractId: del.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: `Eliminó contrato de ${del.clientName}.`
@@ -666,7 +691,7 @@ router.post('/:id/authorize-date', requireAuth, requireRole('super'), async (req
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: prev.id,
+        contractId: prev.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: `Autorizó nueva fecha ${formatShortDate(nextDate)}${resetCounter ? ' y desbloqueó contador (0/2)' : ''}.`
@@ -681,6 +706,7 @@ router.post('/:id/authorize-date', requireAuth, requireRole('super'), async (req
       actorRole: 'super',
       action: 'super_authorized_date'
     }, [previous.advisorId]);
+    await sendPushWakeup(previous.advisorId, 'regularization').catch(() => {});
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[POST /contracts/:id/authorize-date] error:', err);
@@ -714,7 +740,7 @@ router.post('/:id/force-deliver', requireAuth, requireRole('super'), async (req,
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: prev.id,
+        contractId: prev.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: `Regularizó y cerró como Entregado (${channel}).`
@@ -757,7 +783,7 @@ router.post('/:id/return-pending', requireAuth, requireRole('super'), async (req
       };
       store.contracts[idx] = next;
       const aud = pushAudit({
-        contractId: prev.id,
+        contractId: prev.clientName,
         actor: 'SUPER ADMIN',
         role: 'super',
         detail: 'Devolvió contrato desde Regularización a Pendientes.'
@@ -772,6 +798,7 @@ router.post('/:id/return-pending', requireAuth, requireRole('super'), async (req
       actorRole: 'super',
       action: 'super_returned_pending'
     }, [previous.advisorId]);
+    await sendPushWakeup(previous.advisorId, 'pending').catch(() => {});
     return res.json({ contract: updated, previous });
   } catch (err) {
     console.error('[POST /contracts/:id/return-pending] error:', err);

@@ -11,6 +11,7 @@ const {
   loginRateLimit
 } = require('../auth');
 const { sanitizeUser } = require('../config');
+const { getPushConfigForUser } = require('../push');
 
 const router = express.Router();
 
@@ -55,7 +56,8 @@ router.post('/login', loginRateLimit, async (req, res) => {
 
     const safeUser = sanitizeUser(userDoc);
     const token = await signAccessToken(safeUser);
-    return res.json({ token, user: safeUser });
+    const push = safeUser.role === 'advisor' ? await getPushConfigForUser(safeUser) : null;
+    return res.json({ token, user: safeUser, ...(push ? { push } : {}) });
   } catch (err) {
     console.error('[auth/login] error:', err);
     return res.status(500).json({ error: 'Error interno al iniciar sesión.' });
@@ -63,8 +65,25 @@ router.post('/login', loginRateLimit, async (req, res) => {
 });
 
 // GET /auth/me
-router.get('/me', requireAuth, (req, res) => {
-  return res.json({ user: req.user });
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const push = req.user.role === 'advisor' ? await getPushConfigForUser(req.user) : null;
+    return res.json({ user: req.user, ...(push ? { push } : {}) });
+  } catch (err) {
+    console.error('[auth/me] error:', err);
+    return res.json({ user: req.user });
+  }
+});
+
+// GET /auth/push-config
+router.get('/push-config', requireAuth, async (req, res) => {
+  try {
+    const push = await getPushConfigForUser(req.user);
+    return res.json({ push });
+  } catch (err) {
+    console.error('[auth/push-config] error:', err);
+    return res.status(500).json({ error: 'No se pudo obtener la configuración de alertas.' });
+  }
 });
 
 // POST /auth/sse-token
