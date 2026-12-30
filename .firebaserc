@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "effortless-tape-ltpdm",
+    "production": "effortless-tape-ltpdm"
+  }
+}

@@ -1,0 +1,119 @@
+'use strict';
+
+const express = require('express');
+const { collections, addAuditEntry } = require('../db');
+const {
+  verifyPassword,
+  hashPassword,
+  signAccessToken,
+  signSseTicket,
+  requireAuth,
+  loginRateLimit
+} = require('../auth');
+const { sanitizeUser } = require('../config');
+
+const router = express.Router();
+
+// POST /auth/login
+router.post('/login', loginRateLimit, async (req, res) => {
+  try {
+    const rawUser = String(req.body?.username || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const expectedRole = req.body?.expectedRole ? String(req.body.expectedRole) : null;
+
+    if (!rawUser || !password) {
+      return res.status(400).json({ error: 'Ingresa tu usuario y contraseña.' });
+    }
+
+    // Buscar primero por username, luego por DNI
+    let snap = await collections.users.where('username', '==', rawUser).limit(1).get();
+    if (snap.empty) {
+      snap = await collections.users.where('dni', '==', rawUser).limit(1).get();
+    }
+
+    if (snap.empty) {
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    }
+
+    const userDoc = snap.docs[0].data();
+    const valid = await verifyPassword(password, userDoc.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    }
+
+    if (userDoc.active === false) {
+      return res.status(403).json({ error: 'Tu usuario está suspendido. Coordina con tu supervisor.' });
+    }
+
+    if (expectedRole === 'super' && userDoc.role !== 'super') {
+      return res.status(403).json({ error: 'Solo cuentas de Super Usuario pueden acceder a este panel.' });
+    }
+    if (expectedRole === 'advisor' && userDoc.role !== 'advisor') {
+      return res.status(403).json({ error: 'Esta cuenta es de Super Usuario. Ingresa por el Panel Admin.' });
+    }
+
+    const safeUser = sanitizeUser(userDoc);
+    const token = await signAccessToken(safeUser);
+
+    return res.json({ token, user: safeUser });
+  } catch (err) {
+    console.error('[auth/login] error:', err);
+    return res.status(500).json({ error: 'Error interno al iniciar sesión.' });
+  }
+});
+
+// GET /auth/me
+router.get('/me', requireAuth, (req, res) => {
+  return res.json({ user: req.user });
+});
+
+// POST /auth/sse-token — ticket de 60 s de un solo propósito para EventSource
+router.post('/sse-token', requireAuth, async (req, res) => {
+  try {
+    const sseToken = await signSseTicket(req.user);
+    return res.json({ sseToken });
+  } catch (err) {
+    console.error('[auth/sse-token] error:', err);
+    return res.status(500).json({ error: 'No se pudo generar el token de sincronización.' });
+  }
+});
+
+// POST /auth/change-password — permite al usuario autenticado (ej. superadmin) cambiar su clave
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!currentPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    }
+
+    const ref = collections.users.doc(req.user.id);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    const ok = await verifyPassword(currentPassword, snap.data().passwordHash);
+    if (!ok) {
+      return res.status(401).json({ error: 'La contraseña actual no es correcta.' });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await ref.update({ passwordHash, updatedAtMs: Date.now() });
+
+    await addAuditEntry({
+      contractId: req.user.id,
+      actor: req.user.role === 'super' ? 'SUPER ADMIN' : `@${req.user.username}`,
+      role: req.user.role,
+      detail: `Actualizó su contraseña de acceso (@${req.user.username}).`
+    });
+
+    return res.json({ ok: true, message: 'Contraseña actualizada correctamente.' });
+  } catch (err) {
+    console.error('[auth/change-password] error:', err);
+    return res.status(500).json({ error: 'No se pudo cambiar la contraseña.' });
+  }
+});
+
+module.exports = router;
